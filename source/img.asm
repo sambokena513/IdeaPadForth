@@ -2590,6 +2590,13 @@ START_SECTION IMPL_TABLE
     ; interpret a word, takes the count:pointer pair as an argument,
     ; stack effect is that of the word when interpreted
     IMPL_PRIM INTERPRET_WORD, 1
+        ; the current implementation may be tiny,
+        ; but once we get things like immediate words,
+        ; compilation, number parsing, and error handling
+        ; then this'll grow by quite a bit, so that's why
+        ; this gets its own function
+        FCALL FIND
+        FCALL EXECUTE
         ret
     END_IMPL
 
