@@ -355,9 +355,9 @@ org 0 ; not actually loaded at 0x00000000, but this gives us simple relative lab
 
 %macro INTERPRET_STACK_PIVOT 0
     mov eax, [0x7c20]
-    xchg esp, [eax + (interpret_rstck - GVCT_START)]
-    xchg ebp, [eax + (interpret_dstck - GVCT_START)]
-    xchg esi, [eax + (interpret_tos - GVCT_START)]
+    xchg esp, [eax + (shell_rstck - GVCT_START)]
+    xchg ebp, [eax + (shell_dstck - GVCT_START)]
+    xchg esi, [eax + (shell_tos - GVCT_START)]
 %endmacro
 
 ; keyboard driver states
@@ -1229,31 +1229,31 @@ START_SECTION IMPL_TABLE
     IMPL_PRIM INTERPRET, 1
         PROLOGUE
         mov eax, [0x7c20]
-        cmp byte [eax + (interpret_state - GVCT_START)], 0
+        cmp byte [eax + (shell_state - GVCT_START)], 0
         je .prompt
-        cmp byte [eax + (interpret_state - GVCT_START)], 1
+        cmp byte [eax + (shell_state - GVCT_START)], 1
         je .loop
 
         ; prompt the user for input while signalling that the last input
         ; was rejected partway through
         .err:
             and dword [eax + (pending_work - GVCT_START)], ~(1 << 3)
-            mov byte [eax + (interpret_state - GVCT_START)], 1
+            mov byte [eax + (shell_state - GVCT_START)], 1
 
-            lea ebx, [eax + (interpret_err - GVCT_START) + 4]
+            lea ebx, [eax + (shell_err - GVCT_START) + 4]
             DPUSH ebx
-            DPUSH dword [eax + (interpret_err - GVCT_START)]
+            DPUSH dword [eax + (shell_err - GVCT_START)]
             FCALL PUTS
             jmp .end
 
         ; prompt the user for input
         .prompt:
             and dword [eax + (pending_work - GVCT_START)], ~(1 << 3)
-            mov byte [eax + (interpret_state - GVCT_START)], 1
+            mov byte [eax + (shell_state - GVCT_START)], 1
 
-            lea ebx, [eax + (interpret_ok - GVCT_START) + 4]
+            lea ebx, [eax + (shell_ok - GVCT_START) + 4]
             DPUSH ebx
-            DPUSH dword [eax + (interpret_ok - GVCT_START)]
+            DPUSH dword [eax + (shell_ok - GVCT_START)]
             FCALL PUTS
             jmp .end
 
@@ -1269,13 +1269,13 @@ START_SECTION IMPL_TABLE
             DPOP
 
             mov eax, [0x7c20]
-            lea ebx, [eax + (interpret_toolong - GVCT_START) + 4]
+            lea ebx, [eax + (shell_toolong - GVCT_START) + 4]
             DPUSH ebx
-            DPUSH dword [eax + (interpret_toolong - GVCT_START)]
+            DPUSH dword [eax + (shell_toolong - GVCT_START)]
             FCALL PUTS
 
         ; fall-through, after a single word is too long, ignore the rest of the current input,
-        ; also jumped to if the interpreter gives an error
+        ; also jumped to if the sheller gives an error
         .bad:
             FCALL WORD
             test esi, esi
@@ -1288,7 +1288,7 @@ START_SECTION IMPL_TABLE
             DPOP
             DPOP
             mov eax, [0x7c20]
-            mov byte [eax + (interpret_state - GVCT_START)], 2
+            mov byte [eax + (shell_state - GVCT_START)], 2
             jmp .end
 
         ; process a word of input, for now just prints it + a newline,
@@ -1308,9 +1308,9 @@ START_SECTION IMPL_TABLE
             je .loop
 
             ; word not found
-            lea ebx, [eax + (interpret_nf - GVCT_START) + 4]
+            lea ebx, [eax + (shell_nf - GVCT_START) + 4]
             DPUSH ebx
-            DPUSH dword [eax + (interpret_nf - GVCT_START)]
+            DPUSH dword [eax + (shell_nf - GVCT_START)]
             FCALL PUTS
 
             jmp .bad
@@ -1321,7 +1321,7 @@ START_SECTION IMPL_TABLE
             DPOP
 
             mov eax, [0x7c20]
-            mov byte [eax + (interpret_state - GVCT_START)], 0
+            mov byte [eax + (shell_state - GVCT_START)], 0
             jmp .end
 
         .end:
@@ -2522,7 +2522,7 @@ START_SECTION IMPL_TABLE
         mov eax, [0x7c20]
         mov byte [eax + (terminal_cbuf_consumer - GVCT_START)], 3 ; we are task 3
         or dword [eax + (pending_work - GVCT_START)], 1 << 3
-        mov byte [eax + (interpret_state - GVCT_START)], 0 ; start in the PROMPT state
+        mov byte [eax + (shell_state - GVCT_START)], 0 ; start in the PROMPT state
 
         DPUSH 8192 + 64
         FCALL KRESERVE
@@ -2534,9 +2534,9 @@ START_SECTION IMPL_TABLE
         mov [eax + (interpret_buflen - GVCT_START)], 0
         mov [eax + (interpret_buf - GVCT_START)], ebx
         add ebx, 64
-        mov [eax + (interpret_dstck - GVCT_START)], ebx
+        mov [eax + (shell_dstck - GVCT_START)], ebx
         add ebx, 8192
-        mov [eax + (interpret_rstck - GVCT_START)], ebx
+        mov [eax + (shell_rstck - GVCT_START)], ebx
 
         .end:
         DPUSH 0
@@ -2601,9 +2601,9 @@ START_SECTION IMPL_TABLE
             cmp edx, -1
             je .no_input
             cmp edx, 32
-            je .success
+            je .delimiter
             cmp edx, 10
-            je .success
+            je .delimiter
 
             mov ebx, [eax + (interpret_buflen - GVCT_START)]
             mov ecx, [eax + (interpret_buf - GVCT_START)]
@@ -2625,6 +2625,10 @@ START_SECTION IMPL_TABLE
             DPUSH 0
             jmp .end
 
+        .delimiter:
+            cmp dword [eax + (interpret_buflen - GVCT_START)], 0
+            je .loop
+
         .success:
             DPUSH dword [eax + (interpret_buf - GVCT_START)]
             DPUSH dword [eax + (interpret_buflen - GVCT_START)]
@@ -2642,15 +2646,71 @@ START_SECTION IMPL_TABLE
         ; set up stack frame, no need to adjust ebp since our locals
         ; are just the arguments
         PROLOGUE
-        DPUSH 0
+        mov edx, ebp
+        DPUSH 0 ; due to cached TOS to have predictable local addressing we need to make sure TOS can never be one of said locals
 
-        ; TODO
+        ; loop over dictionary
+        mov eax, [0x7c20]
+        mov eax, [eax + (latest - GVCT_START)]
 
-        ; remove padding and readjust stack
+        .loop:
+            cmp eax, -1
+            je .fail
+            add eax, [0x7c18]
+
+            DPUSH eax
+
+            lea ebx, [eax + 16]
+            DPUSH ebx
+            DPUSH dword [eax + 12]
+
+            cmp esi, [edx]
+            jne .end_inner
+
+            xor ebx, ebx ; idx
+            .inner:
+                test esi, esi
+                jz .success
+
+                mov ecx, [edx - 4]
+                mov eax, [ebp - 4]
+                movzx ecx, byte [ecx + ebx]
+                movzx eax, byte [eax + ebx]
+                cmp eax, ecx
+                jne .end_inner
+
+                dec esi
+                inc ebx
+                jmp .inner
+            .end_inner:
+
+            DPOP
+            DPOP
+
+            DPOPR eax
+
+            mov eax, [eax]
+            jmp .loop
+
+        ; word not found
+        .fail:
         sub ebp, 2*4
         DPOP
         DPUSH -1
         DPUSH -1
+        EPILOGUE
+        ret
+
+        ; word found
+        .success:
+        DPOP
+        DPOP
+        DPOPR eax
+
+        sub ebp, 2*4
+        DPOP
+        DPUSH [eax + 8]
+        DPUSH [eax + 4]
         EPILOGUE
         ret
     END_IMPL
@@ -2692,6 +2752,7 @@ START_SECTION IMPL_TABLE
     IMPL_PRIM INTERPRET_WORD, 1
         PROLOGUE
         mov eax, [0x7c20]
+        mov byte [eax + (interpret_state - GVCT_START)], 0
 
         ; currently tiny, but will grow into a proper function
         ; as we add immediate words and numbers
@@ -3398,20 +3459,21 @@ START_SECTION GVCT
     terminal_cbuf_consumer db 0 ; bit index to set when terminal data becomes available
 
     ; shell / forth interpreter
+    shell_state db 0
     interpret_state db 0
     interpret_buflen dd 0 ; current amount of characters in word buffer
     interpret_buf dd 0 ; pointer to word buffer
 
-    ; we use separate stacks for the interpret to avoid
+    ; we use separate stacks for the shell to avoid
     ; kernel stack corruption in interactive code
-    interpret_rstck dd 0
-    interpret_dstck dd 0
-    interpret_tos dd 0
+    shell_rstck dd 0
+    shell_dstck dd 0
+    shell_tos dd 0
 
-    interpret_ok string `ok> `
-    interpret_err string `err> `
-    interpret_nf string `(Word not found):`
-    interpret_toolong string `(Token too long):`
+    shell_ok string `ok> `
+    shell_err string `err> `
+    shell_nf string `(Word not found):`
+    shell_toolong string `(Token too long):`
 
     ; kernel messages
     greetingmsg string `FIF IMG REVISION 1\n`
