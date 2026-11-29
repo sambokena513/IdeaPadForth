@@ -123,6 +123,10 @@ org 0 ; not actually loaded at 0x00000000, but this gives us simple relative lab
 
     %%entry:
 
+    %ifdef DEBUG
+        %warning LATEST is %eval(%$LATEST)
+    %endif
+
     dd %$LATEST
     dd %%wd_offset / WDDESC_SIZE ; wd_idx field
     dd 0
@@ -574,6 +578,9 @@ START_SECTION IMPL_TABLE
         DPUSH ebx
         FCALL PUTS
 
+        ; print out all available words
+        FCALL WORDS
+
         ; finally, enter the main loop
         sti
         FCALL KMAIN
@@ -587,6 +594,7 @@ START_SECTION IMPL_TABLE
     ; main loop
     IMPL_PRIM KMAIN, 1
         PROLOGUE
+
         ; a simple superloop that calls all of the work handlers which have pending work
         mov eax, [0x7c20]
         .main_loop:
@@ -1259,15 +1267,53 @@ START_SECTION IMPL_TABLE
 
             DPOP
             DPOP
-            jmp .loop
+
+            mov eax, [0x7c20]
+            lea ebx, [eax + (interpret_toolong - GVCT_START) + 4]
+            DPUSH ebx
+            DPUSH dword [eax + (interpret_toolong - GVCT_START)]
+            FCALL PUTS
+
+        ; fall-through, after a single word is too long, ignore the rest of the current input,
+        ; also jumped to if the interpreter gives an error
+        .bad:
+            FCALL WORD
+            test esi, esi
+            jz .bad_end
+            DPOP
+            DPOP
+            jmp .bad
+
+            .bad_end:
+            DPOP
+            DPOP
+            mov eax, [0x7c20]
+            mov byte [eax + (interpret_state - GVCT_START)], 2
+            jmp .end
 
         ; process a word of input, for now just prints it + a newline,
-        ; in the future should call INTERPRET-WORD on it (but that's not implemented yet)
+        ; in the future should call INTERPRET_WORD on it (but that's not implemented yet)
         .process_word:
+            DPOPR ebx
+            DPOPR ecx
+
+            INTERPRET_STACK_PIVOT
+            DPUSH ecx
+            DPUSH ebx
+            FCALL INTERPRET_WORD
+            INTERPRET_STACK_PIVOT
+
+            mov eax, [0x7c20]
+            cmp byte [eax + (interpret_state - GVCT_START)], 0
+            je .loop
+
+            ; word not found
+            lea ebx, [eax + (interpret_nf - GVCT_START) + 4]
+            DPUSH ebx
+            DPUSH dword [eax + (interpret_nf - GVCT_START)]
             FCALL PUTS
-            DPUSH 32
-            FCALL PUTC
-            jmp .loop
+
+            jmp .bad
 
         ; suspend after draining terminal input
         .end_loop:
@@ -2503,6 +2549,44 @@ START_SECTION IMPL_TABLE
         ret
     END_IMPL
 
+    ; list all words in the dictionary by printing their names separated by spaces to the
+    ; terminal
+    IMPL_PRIM WORDS, 1
+        PROLOGUE
+
+        mov eax, [0x7c20]
+        mov eax, [eax + (latest - GVCT_START)]
+
+        .loop:
+            cmp eax, -1
+            je .end
+            add eax, [0x7c18]
+
+            DPUSH eax
+
+            DDUP
+            add esi, 16
+            DPUSH [eax + 12]
+            FCALL PUTS
+
+            DPUSH 32
+            FCALL PUTC
+
+            DPOPR eax
+
+            mov eax, [eax]
+            jmp .loop
+        .end:
+
+        DPUSH 8
+        FCALL PUTC
+        DPUSH 10
+        FCALL PUTC
+
+        EPILOGUE
+        ret
+    END_IMPL
+
     ; attempt to parse one word from the terminal, returning its length and a pointer,
     ; if it runs out of input, then the length is set to 0, if the word was too long
     ; then the length is set to -1 and the state of the input stream is undefined.
@@ -2555,7 +2639,18 @@ START_SECTION IMPL_TABLE
     ; attempt to resolve a string to an xt (index and generation), returns -1 and -1 if
     ; the word is not found
     IMPL_PRIM FIND, 1
+        ; set up stack frame, no need to adjust ebp since our locals
+        ; are just the arguments
         PROLOGUE
+        DPUSH 0
+
+        ; TODO
+
+        ; remove padding and readjust stack
+        sub ebp, 2*4
+        DPOP
+        DPUSH -1
+        DPUSH -1
         EPILOGUE
         ret
     END_IMPL
@@ -2596,15 +2691,27 @@ START_SECTION IMPL_TABLE
     ; stack effect is that of the word when interpreted
     IMPL_PRIM INTERPRET_WORD, 1
         PROLOGUE
-        ; the current implementation may be tiny,
-        ; but once we get things like immediate words,
-        ; compilation, number parsing, and error handling
-        ; then this'll grow by quite a bit, so that's why
-        ; this gets its own function
+        mov eax, [0x7c20]
+
+        ; currently tiny, but will grow into a proper function
+        ; as we add immediate words and numbers
+
         FCALL FIND
+        cmp esi, -1
+        je .not_found
+
         FCALL EXECUTE
-        EPILOGUE
-        ret
+        jmp .end
+
+        .not_found:
+            DPOP
+            DPOP
+            mov eax, [0x7c20]
+            mov byte [eax + (interpret_state - GVCT_START)], 3 ; word not found
+
+        .end:
+            EPILOGUE
+            ret
     END_IMPL
 
     ; initialize the ps/2 controller and make sure the keyboard is using scan code set 2,
@@ -3158,6 +3265,7 @@ START_SECTION WD_TABLE
     ; command line
     WORD_DESC INTERPRET_INIT, 0
 
+    WORD_DESC WORDS, 0
     WORD_DESC WORD, 0
     WORD_DESC FIND, 0
     WORD_DESC EXECUTE, 0
@@ -3213,6 +3321,7 @@ START_SECTION DICT
     DICT_ENTRY PUTH, "PUTH"
     DICT_ENTRY GETC, "GETC"
     DICT_ENTRY INTERPRET_INIT, "INTERPRET_INIT"
+    DICT_ENTRY WORDS, "WORDS"
     DICT_ENTRY WORD, "WORD"
     DICT_ENTRY FIND, "FIND"
     DICT_ENTRY EXECUTE, "EXECUTE"
@@ -3301,6 +3410,8 @@ START_SECTION GVCT
 
     interpret_ok string `ok> `
     interpret_err string `err> `
+    interpret_nf string `(Word not found):`
+    interpret_toolong string `(Token too long):`
 
     ; kernel messages
     greetingmsg string `FIF IMG REVISION 1\n`
