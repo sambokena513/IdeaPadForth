@@ -140,3 +140,6 @@ Critical Issues:
            treat it as caller-saved, and new functions for the ABI can use edx
            as an accumulator register if they don't need it for locals, since
            any operations done on it are now retained across calls.
+
+    ---
+    Eyyyy, fixed it now, no more critical issue!

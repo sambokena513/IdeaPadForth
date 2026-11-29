@@ -985,9 +985,9 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; consume keycodes from the keyboard driver,
-    ; decode into ascii characters, and echo them
-    ; (temporary, in the future this should also fill up a line buffer,
-    ; and the echo functionality should be optional)
+    ; decode into ascii characters, and buffer them into a line,
+    ; which may be submitted to an application by pressing any character
+    ; that maps to a newline
     IMPL_PRIM TERMINAL_DRIVER, 1
         PROLOGUE
         .loop:
@@ -1224,7 +1224,7 @@ START_SECTION IMPL_TABLE
         cmp byte [eax + (interpret_state - GVCT_START)], 0
         je .prompt
         cmp byte [eax + (interpret_state - GVCT_START)], 1
-        je .inp_loop
+        je .loop
 
         ; prompt the user for input while signalling that the last input
         ; was rejected partway through
@@ -1250,70 +1250,33 @@ START_SECTION IMPL_TABLE
             jmp .end
 
         ; get and process input
-        .inp_loop:
-            FCALL GETC
-            DPOPR ebx
-            cmp ebx, -1
-            je .end_inp_loop
+        .loop:
+            FCALL WORD
+            test esi, esi
+            jz .end_loop
+            cmp esi, -1
+            jne .process_word
 
-            cmp ebx, 32
-            je .delimiter
-            cmp ebx, 10
-            je .delimiter
+            DPOP
+            DPOP
+            jmp .loop
 
-            ; put the character into the word buffer
+        ; process a word of input, for now just prints it + a newline,
+        ; in the future should call INTERPRET-WORD on it (but that's not implemented yet)
+        .process_word:
+            FCALL PUTS
+            DPUSH 32
+            FCALL PUTC
+            jmp .loop
+
+        ; suspend after draining terminal input
+        .end_loop:
+            DPOP
+            DPOP
+
             mov eax, [0x7c20]
-            mov ecx, [eax + (interpret_buf - GVCT_START)]
-            mov edx, [eax + (interpret_buflen - GVCT_START)]
-
-            mov byte [ecx + edx], bl
-
-            inc edx
-            cmp edx, 64
-            je .overflow
-            mov [eax + (interpret_buflen - GVCT_START)], edx
-            jmp .inp_loop
-
-            .overflow:
-                mov byte [eax + (interpret_state - GVCT_START)], 2
-                mov [eax + (interpret_buflen - GVCT_START)], 0
-
-                .overflow_loop:
-                    FCALL GETC
-                    DPOPR ebx
-                    cmp ebx, -1
-                    jne .overflow_loop
-
-                jmp .end
-
-            ; decide whether to process a word or skip a delimiter
-            ; we skip on consecutive delimiters
-            .delimiter:
-                mov eax, [0x7c20]
-                cmp dword [eax + (interpret_buflen - GVCT_START)], 0
-                je .inp_loop
-
-            ; process one word of input (placeholder, for now just prints the word in brackets)
-            .process_word:
-                DPUSH ebx
-                DPUSH ']'
-                DPUSH dword [eax + (interpret_buf - GVCT_START)]
-                DPUSH dword [eax + (interpret_buflen - GVCT_START)]
-                DPUSH '['
-
-                mov [eax + (interpret_buflen - GVCT_START)], 0
-
-                FCALL PUTC
-                FCALL PUTS
-                FCALL PUTC
-                FCALL PUTC
-                jmp .inp_loop
-
-            ; suspend after draining terminal input
-            .end_inp_loop:
-                mov eax, [0x7c20]
-                mov byte [eax + (interpret_state - GVCT_START)], 0
-                jmp .end
+            mov byte [eax + (interpret_state - GVCT_START)], 0
+            jmp .end
 
         .end:
         EPILOGUE
@@ -2541,17 +2504,59 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; attempt to parse one word from the terminal, returning its length and a pointer,
-    ; if it runs out of input, WORD will return -1 for the length, and -1 for the pointer,
-    ; if the word it attempted to parse was too long, it will return -1 for the length, and
-    ; -2 for the pointer, note that after this you should probably drain and discard the rest
-    ; of the input since you can't tell where words begin and start anymore
+    ; if it runs out of input, then the length is set to 0, if the word was too long
+    ; then the length is set to -1 and the state of the input stream is undefined.
+    ; In this case you should probably read until you receive length 0 again to put
+    ; the buffer back into a known state.
     IMPL_PRIM WORD, 1
-        ret
+        PROLOGUE
+        .loop:
+            FCALL GETC
+            mov eax, [0x7c20]
+            DPOPR edx
+            cmp edx, -1
+            je .no_input
+            cmp edx, 32
+            je .success
+            cmp edx, 10
+            je .success
+
+            mov ebx, [eax + (interpret_buflen - GVCT_START)]
+            mov ecx, [eax + (interpret_buf - GVCT_START)]
+
+            mov byte [ecx + ebx], dl
+            inc dword [eax + (interpret_buflen - GVCT_START)]
+            cmp ebx, 63 ; 63 + 1 == 64, our buffer length
+            je .too_long
+
+            jmp .loop
+
+        .too_long:
+            DPUSH dword [eax + (interpret_buf - GVCT_START)]
+            DPUSH -1
+            jmp .end
+
+        .no_input:
+            DPUSH dword [eax + (interpret_buf - GVCT_START)]
+            DPUSH 0
+            jmp .end
+
+        .success:
+            DPUSH dword [eax + (interpret_buf - GVCT_START)]
+            DPUSH dword [eax + (interpret_buflen - GVCT_START)]
+            ; reset parsing state for next invocation
+            mov dword [eax + (interpret_buflen - GVCT_START)], 0
+
+        .end:
+            EPILOGUE
+            ret
     END_IMPL
 
     ; attempt to resolve a string to an xt (index and generation), returns -1 and -1 if
     ; the word is not found
     IMPL_PRIM FIND, 1
+        PROLOGUE
+        EPILOGUE
         ret
     END_IMPL
 
@@ -2590,6 +2595,7 @@ START_SECTION IMPL_TABLE
     ; interpret a word, takes the count:pointer pair as an argument,
     ; stack effect is that of the word when interpreted
     IMPL_PRIM INTERPRET_WORD, 1
+        PROLOGUE
         ; the current implementation may be tiny,
         ; but once we get things like immediate words,
         ; compilation, number parsing, and error handling
@@ -2597,6 +2603,7 @@ START_SECTION IMPL_TABLE
         ; this gets its own function
         FCALL FIND
         FCALL EXECUTE
+        EPILOGUE
         ret
     END_IMPL
 
