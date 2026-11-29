@@ -400,6 +400,8 @@ START_SECTION IMPL_TABLE
         ; set tick counter to 0 since we just booted
         mov dword [eax + (tkc_low - GVCT_START)], 0
         mov dword [eax + (tkc_high - GVCT_START)], 0
+        mov dword [eax + (tkc_low_prev - GVCT_START)], 0
+        mov dword [eax + (tkc_high_prev - GVCT_START)], 0
 
         ; load GDT (technically we know the bootloader gives us a valid one since we are
         ; executing in protected mode, but we don't want to rely on the bootloader environment)
@@ -1439,6 +1441,9 @@ START_SECTION IMPL_TABLE
             loop .hang
 
         ; triple-fault
+        mov dword [0], 0
+        mov dword [4], 0
+        lidt [0]
         int 0xff
 
         ; in case somehow we didn't triple-fault
@@ -1726,7 +1731,7 @@ START_SECTION IMPL_TABLE
                     and eax, ~(1 << 31) ; dirty = false
 
                     ; bottom half
-                    mov ax, 0x1720 ; space, light gray on blue background
+                    mov ax, 0x0720 ; space, light gray on black background
 
                     ; make the logical mapping
                     mov [ecx + edx*4], eax
@@ -1767,7 +1772,7 @@ START_SECTION IMPL_TABLE
                     and eax, ~(1 << 31) ; dirty = false
 
                     ; bottom half
-                    mov ax, 0x4720 ; space, light gray on red background
+                    mov ax, 0x0720 ; space, light gray on black background
 
                     ; make the logical mapping
                     mov [ecx + edx*4 + 1000*4], eax
@@ -3277,6 +3282,20 @@ START_SECTION IMPL_TABLE
         EPILOGUE
         ret
     END_IMPL
+
+    IMPL_PRIM REBOOT, 1
+        cli
+        ; triple-fault
+        mov dword [0], 0
+        mov dword [4], 0
+        lidt [0]
+        int 0xff
+
+        ; in case we fail to triple-fault
+        .hang:
+            hlt
+            jmp .hang
+    END_IMPL
 END_SECTION
 
 ; word descriptor table
@@ -3349,6 +3368,9 @@ START_SECTION WD_TABLE
     WORD_DESC KRESERVE, 0
     WORD_DESC KARENA_INIT, 0
     WORD_DESC KARENA_REINIT, 0
+
+    ; misc
+    WORD_DESC REBOOT, 0
 END_SECTION
 
 ; dictionary
@@ -3399,6 +3421,7 @@ START_SECTION DICT
     DICT_ENTRY KRESERVE, "KRESERVE"
     DICT_ENTRY KARENA_INIT, "KARENA_INIT"
     DICT_ENTRY KARENA_REINIT, "KARENA_REINIT"
+    DICT_ENTRY REBOOT, "REBOOT"
 END_SECTION
 
 ; global-variable & constant table
