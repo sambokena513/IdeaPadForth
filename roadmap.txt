@@ -1,12 +1,12 @@
 1. Working bootloader that can load forth images. (Done)
 
-2. Single-tasking Forth with an interpreter loop. (in progress, we can get
-input and split it into words now, so all that's left is FIND, EXECUTE,
-numeric printing and parsing, and then putting it together to get an
-interpreter)
+2. Single-tasking Forth with an interpreter loop. (almost done, still need
+numeric parsing/printing and some arithmetic/logic words to really be able to
+say I "have an interactive forth")
 
 3. Single-tasking Forth capable of reading a pre-made script from disk or USB
-mass storage to compile future extensions.
+mass storage to compile future extensions. (can initially just support PATA
+IDE and go from there)
 
 4. Multi-tasking Forth.
 
