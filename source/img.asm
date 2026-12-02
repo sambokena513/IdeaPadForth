@@ -2857,8 +2857,8 @@ START_SECTION IMPL_TABLE
         mov byte [eax + (interpret_state - GVCT_START)], 0
 
         ; 2DUP
-        DPUSH [ebp - 8]
-        DPUSH [ebp - 8]
+        DPUSH [ebp - 4]
+        DPUSH [ebp - 4]
 
         FCALL NUMBER
         DPOPR eax
@@ -2901,15 +2901,69 @@ START_SECTION IMPL_TABLE
     IMPL_PRIM NUMBER, 1
         PROLOGUE
 
-        ; placeholder
-        DPOP
-        DPOP
+        DPOPR ebx ; length
+        DPOPR ecx ; buf
 
-        DPUSH -1
-        DPUSH -1
+        ; need at least one character
+        test ebx, ebx
+        jz .fail
 
-        EPILOGUE
-        ret
+        ; if only one character, then it cannot be a negative number
+        ; (-1 is the shortest representable one, '-' alone is not a numeric literal)
+        cmp ebx, 1
+        je .positive
+
+        cmp byte [ecx], '-'
+        jne .positive
+
+        mov eax, 0x80000000
+        mov edx, 1
+        inc ecx
+        dec ebx
+        jmp .loop
+
+        .positive:
+            xor eax, eax
+            xor edx, edx
+
+        ; work on negative numbers here to automatically handle INT32_MIN
+        .loop:
+            test ebx, ebx
+            jz .end_loop
+
+            cmp byte [ecx], '0'
+            jb .fail
+            cmp byte [ecx], '9'
+            ja .fail
+
+            DPUSH edx
+            imul eax, eax, 10
+            movzx edx, byte [ecx]
+            sub edx, '0'
+            sub eax, edx
+            DPOPR edx
+
+            inc ecx
+            dec ebx
+            jmp .loop
+        .end_loop:
+
+        test edx, edx
+        jnz .no_flip
+        neg eax
+        .no_flip:
+
+        DPUSH eax
+        DPUSH 0
+
+        .end:
+            EPILOGUE
+            ret
+
+        .fail:
+            DPUSH -1
+            DPUSH -1
+            jmp .end
     END_IMPL
 
     ; initialize the ps/2 controller and make sure the keyboard is using scan code set 2,
