@@ -580,9 +580,6 @@ START_SECTION IMPL_TABLE
         DPUSH ebx
         FCALL PUTS
 
-        ; print out all available words
-        FCALL WORDS
-
         ; finally, enter the main loop
         sti
         FCALL KMAIN
@@ -1246,6 +1243,23 @@ START_SECTION IMPL_TABLE
             DPUSH ebx
             DPUSH dword [eax + (shell_err - GVCT_START)]
             FCALL PUTS
+
+            mov eax, [0x7c20]
+            DPUSH 32
+            DPUSH '$'
+            DPUSH ']'
+            mov ebx, [eax + (shell_dstck - GVCT_START)]
+            sub ebx, [eax + (shell_dstck_base - GVCT_START)]
+            sar ebx, 2
+            DPUSH ebx
+            DPUSH '['
+            FCALL PUTC
+            FCALL PUTI
+            FCALL PUTC
+            FCALL PUTC
+            FCALL PUTC
+
+            mov eax, [0x7c20]
             jmp .end
 
         ; prompt the user for input
@@ -1257,6 +1271,23 @@ START_SECTION IMPL_TABLE
             DPUSH ebx
             DPUSH dword [eax + (shell_ok - GVCT_START)]
             FCALL PUTS
+
+            mov eax, [0x7c20]
+            DPUSH 32
+            DPUSH '$'
+            DPUSH ']'
+            mov ebx, [eax + (shell_dstck - GVCT_START)]
+            sub ebx, [eax + (shell_dstck_base - GVCT_START)]
+            sar ebx, 2
+            DPUSH ebx
+            DPUSH '['
+            FCALL PUTC
+            FCALL PUTI
+            FCALL PUTC
+            FCALL PUTC
+            FCALL PUTC
+
+            mov eax, [0x7c20]
             jmp .end
 
         ; get and process input
@@ -2487,6 +2518,70 @@ START_SECTION IMPL_TABLE
         ret
     END_IMPL
 
+    ; print a 32-bit signed decimal integer
+    IMPL_PRIM PUTI, 1
+        PROLOGUE
+        test esi, esi
+        jns .positive
+
+        DPUSH '-'
+        FCALL PUTC
+        neg esi
+
+        .positive:
+            mov ebx, 1
+
+        ; we could accumulate a string somewhere, but it'd be a bit
+        ; annoying to find where to accumulate it, so instead we
+        ; first find a suitable divisor, and then print the digits
+        ; immediately
+        .find_top:
+            cmp ebx, 1000000000
+            jae .print
+
+            mov ecx, ebx
+            imul ecx, ecx, 10
+
+            cmp esi, ecx
+            jb .print
+
+            mov ebx, ecx
+
+            jmp .find_top
+
+        ; pull one digit into eax each iteration
+        ; once our divisor hits zero, stop looping
+        .print:
+            ; eax = esi % ebx
+            mov eax, esi
+            xor edx, edx
+            div ebx
+
+            add eax, '0'
+
+            ; print eax
+            DPUSH ebx
+            DPUSH eax
+            FCALL PUTC
+            DPOPR ebx
+
+            mov esi, edx
+
+            ; ebx /= 10
+            mov eax, ebx
+            xor edx, edx
+            mov ebx, 10
+            div ebx
+            mov ebx, eax
+
+            test ebx, ebx
+            jnz .print
+
+        DPOP
+        EPILOGUE
+        ret
+    END_IMPL
+
     ; get a character from the terminal, returns either the character, or 0 for no character
     IMPL_PRIM GETC, 1
         PROLOGUE
@@ -2540,8 +2635,10 @@ START_SECTION IMPL_TABLE
         mov [eax + (interpret_buf - GVCT_START)], ebx
         add ebx, 64
         mov [eax + (shell_dstck - GVCT_START)], ebx
+        mov [eax + (shell_dstck_base - GVCT_START)], ebx
         add ebx, 8192
         mov [eax + (shell_rstck - GVCT_START)], ebx
+        mov [eax + (shell_rstck_base - GVCT_START)], ebx
 
         .end:
         DPUSH 0
@@ -3339,6 +3436,7 @@ START_SECTION WD_TABLE
     WORD_DESC PUTC, 0
     WORD_DESC PUTS, 0
     WORD_DESC PUTH, 0
+    WORD_DESC PUTI, 0
 
     WORD_DESC GETC, 0
 
@@ -3402,6 +3500,7 @@ START_SECTION DICT
     DICT_ENTRY PUTC, "PUTC"
     DICT_ENTRY PUTS, "PUTS"
     DICT_ENTRY PUTH, "PUTH"
+    DICT_ENTRY PUTI, "PUTI"
     DICT_ENTRY GETC, "GETC"
     DICT_ENTRY INTERPRET_INIT, "INTERPRET_INIT"
     DICT_ENTRY WORDS, "WORDS"
@@ -3490,11 +3589,13 @@ START_SECTION GVCT
     ; we use separate stacks for the shell to avoid
     ; kernel stack corruption in interactive code
     shell_rstck dd 0
+    shell_rstck_base dd 0
     shell_dstck dd 0
+    shell_dstck_base dd 0
     shell_tos dd 0
 
-    shell_ok string `ok> `
-    shell_err string `err> `
+    shell_ok string `ok`
+    shell_err string `err`
     shell_nf string `(Word not found):`
     shell_toolong string `(Token too long):`
 

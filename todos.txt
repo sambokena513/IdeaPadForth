@@ -13,7 +13,7 @@ Code cleanups and fixes I've got to get around to sometime:
       unmasked and IF = 1 (in progress, I fixed a race condition but it
       still doesn't have timeouts)
 
-    - Clean up ring buffer implementations to all go through a centralized
+    & Clean up ring buffer implementations to all go through a centralized
       abstraction, it may be a little slower but it's really in the spirt of
       forth to keep each function small, no need for every driver to reinvent
       the FIFO queue. (done)
@@ -25,7 +25,7 @@ Code cleanups and fixes I've got to get around to sometime:
 
 Features to add (in no particular order):
 
-    - Add at the very least an arena allocator so that I can stop using the
+    & Add at the very least an arena allocator so that I can stop using the
       temporary bootloader-provided stack for everything, and maintain
       separate normal and ISR stacks, as well as avoid putting all the
       structures that happen to be statically allocated into the constant table.
@@ -41,11 +41,11 @@ Features to add (in no particular order):
       this will later be used for loading forth scripts without the user
       needing to type the whole thing in each time.
 
-    - Add terminal input so we can make something like INTERPRET eventually.
+    & Add terminal input so we can make something like INTERPRET eventually.
       (done, added cooked input, no raw for now, but this should be enough to
       implement a basic shell)
 
-    - Redo terminal and console drivers to make it cleaner and be able to
+    * Redo terminal and console drivers to make it cleaner and be able to
       handle things like translating characters (lf becomes crlf for instance),
       and be able to support copy-paste as well as mouse selections, as well
       as actually have line-buffering be optional so that apps requiring raw
