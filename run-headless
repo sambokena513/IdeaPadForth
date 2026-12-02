@@ -8,4 +8,4 @@ qemu-system-i386 \
     -m 1024 \
     -drive file=artefacts/disk.bin,format=raw,if=ide \
     -boot order=c \
-    -nographic
+    -display curses

@@ -2856,6 +2856,16 @@ START_SECTION IMPL_TABLE
         mov eax, [0x7c20]
         mov byte [eax + (interpret_state - GVCT_START)], 0
 
+        ; 2DUP
+        DPUSH [ebp - 8]
+        DPUSH [ebp - 8]
+
+        FCALL NUMBER
+        DPOPR eax
+        cmp eax, -1
+        jne .number
+        DPOP
+
         ; currently tiny, but will grow into a proper function
         ; as we add immediate words and numbers
 
@@ -2871,10 +2881,35 @@ START_SECTION IMPL_TABLE
             DPOP
             mov eax, [0x7c20]
             mov byte [eax + (interpret_state - GVCT_START)], 3 ; word not found
+            jmp .end
+
+        .number:
+            DPOPR eax
+            DPOP
+            DPOP
+            DPUSH eax
+            jmp .end
 
         .end:
             EPILOGUE
             ret
+    END_IMPL
+
+    ; given a length and strptr, attempt to parse the string as a supported numeric
+    ; literal (currently just supports signed integers), returns an error code
+    ; (0 for success, -1 for failure), and its value (undefined on error)
+    IMPL_PRIM NUMBER, 1
+        PROLOGUE
+
+        ; placeholder
+        DPOP
+        DPOP
+
+        DPUSH -1
+        DPUSH -1
+
+        EPILOGUE
+        ret
     END_IMPL
 
     ; initialize the ps/2 controller and make sure the keyboard is using scan code set 2,
@@ -3448,6 +3483,7 @@ START_SECTION WD_TABLE
     WORD_DESC FIND, 0
     WORD_DESC EXECUTE, 0
     WORD_DESC INTERPRET_WORD, 0
+    WORD_DESC NUMBER, 0
 
     ; keyboard
     WORD_DESC KEYBOARD_INIT, 0
@@ -3508,6 +3544,7 @@ START_SECTION DICT
     DICT_ENTRY FIND, "FIND"
     DICT_ENTRY EXECUTE, "EXECUTE"
     DICT_ENTRY INTERPRET_WORD, "INTERPRET_WORD"
+    DICT_ENTRY NUMBER, "NUMBER?"
     DICT_ENTRY KEYBOARD_INIT, "KEYBOARD_INIT"
     DICT_ENTRY RING_INIT, "RING_INIT"
     DICT_ENTRY RING_REINIT, "RING_REINIT"
