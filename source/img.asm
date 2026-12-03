@@ -1245,7 +1245,6 @@ START_SECTION IMPL_TABLE
             FCALL PUTS
 
             mov eax, [0x7c20]
-            DPUSH 32
             DPUSH '$'
             DPUSH ']'
             mov ebx, [eax + (shell_dstck - GVCT_START)]
@@ -1255,7 +1254,6 @@ START_SECTION IMPL_TABLE
             DPUSH '['
             FCALL PUTC
             FCALL PUTI
-            FCALL PUTC
             FCALL PUTC
             FCALL PUTC
 
@@ -1273,7 +1271,6 @@ START_SECTION IMPL_TABLE
             FCALL PUTS
 
             mov eax, [0x7c20]
-            DPUSH 32
             DPUSH '$'
             DPUSH ']'
             mov ebx, [eax + (shell_dstck - GVCT_START)]
@@ -1283,7 +1280,6 @@ START_SECTION IMPL_TABLE
             DPUSH '['
             FCALL PUTC
             FCALL PUTI
-            FCALL PUTC
             FCALL PUTC
             FCALL PUTC
 
