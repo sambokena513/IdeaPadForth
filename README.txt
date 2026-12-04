@@ -230,7 +230,8 @@ Language design:
         atomicity everywhere).
 
         As for the API, that's going to be very similar to <stdco.f> from
-        my previous language, SmolForth:
+        my previous language, SmolForth, though the actual scheduler
+        internals are quite different:
 
             SUSPEND - Suspend the current task until further notice. (Don't
                       call this unless you've scheduled anything else to wake
@@ -251,11 +252,49 @@ Language design:
             SPAWN_TASK - Given an xt and argument count, as well as arguments,
                          spawn a new task that will begin execution at said xt.
 
+        Apart from this, tasks also raise the issue of resource management, my
+        answer to that is a few mostly-opaque structs; tasks, environments,
+        terminals, and resources:
+
+            - A task simply holds its registers, and stacks, as well as a
+              pointer to an environment.
+
+            - An environment holds three standard terminals, and references to
+              the tasks which execute under it, as well as an array of
+              resource pointers and a reference count.
+
+        A terminal is our abstraction for IO streams, with it providing
+        functions like getc(), putc(), gets(), and puts(), this does not have
+        to be interactive, it could be backed by a section of the disk, RAM
+        buffer, or network connection.
+
+        A "resource" is a more general abstraction for something an
+        environment uses, that must be released eventually.
+
+        You can think of the env/task split as being similar to the
+        process/thread split in Unix-like OSes, and of terminals as being kind
+        of like fds, while resources are extra-lightweight fds.
+
+        When a task is killed, we decrement a reference count in its
+        environment, and when that hits 0 we call release() on every
+        resource the env owns (such as a virtual memory area), shell
+        redirection can be implemented by swapping out the pointers for an
+        env's three standard terminals.
+
         Note that concurrency also influences impl lifetime, a word
         implementation may not be reclaimed unless its reference count is 0, *and*
         no active or suspended tasks reference it ("reference" meaning that
         the saved eip is inside it, or one of the addresses on the return
-        stack is).
+        stack is). We can ensure this by simply looping through every single
+        task in the system and walking all of their return stacks (see calling
+        convention for stack frame format) to make sure none of their
+        instruction pointers or return addresses refer back to the impl we
+        want to free. If any do, we can defer the operation until they don't.
+        (most likely by setting a timer and retrying every few seconds)
+
+        This is pretty slow and inefficient, but for hot reload correctness
+        matters a lot more than speed, we can still offer a less-checked
+        version of DELETE/PATCH that only checks the normal reference count.
 
     Language semantics:
         See SmolForth at github.com/sambokena513/SmolForth, language semantics are
@@ -557,7 +596,7 @@ OS Architecture (so far, this section is subject to change):
                         - print a character to the screen, only ASCII
                           characters are required to be supported
 
-                    term_puts(uint32 string)
+                    term_puts(uint32 length, uint32 buf)
                         - print a string to the screen
 
                     term_getc()
@@ -565,6 +604,14 @@ OS Architecture (so far, this section is subject to change):
                           value, if no characters are available, this is -1,
                           otherwise only the bottom 8 bits are significant,
                           and correspond to a Code Page 437 character.
+
+                    term_gets(uint32 length, uint32 buf)
+                        - get a string from terminal input, returning a 32-bit
+                          value, if this is -1, it means no input is currently available,
+                          if it is 0, it means there is no more input (such as
+                          reaching the end of a file), otherwise, it is the
+                          count of characters read into the buffer, this may
+                          never be higher than <length>.
 
                     term_scroll(uint8 direction)
                         - Scroll one line upwards or downwards, depending on terminal
@@ -624,8 +671,9 @@ OS Architecture (so far, this section is subject to change):
 
                         struct {
                             uint32 putc;
-                            uint32 puts;
                             uint32 getc;
+                            uint32 puts;
+                            uint32 gets;
                             uint32 scroll;
                             uint32 reset;
                             uint32 get_attr;
