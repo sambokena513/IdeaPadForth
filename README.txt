@@ -219,31 +219,43 @@ Language design:
                     caller-saved edx would be a problem.
 
     Parallelism/Concurrency:
-        Not a built-in language feature, though the planned library-level
-        implementation is cooperative multitasking similar to SmolForth's <stdco.f>
-        library, only with a fair virtual-runtime based scheduler using a red-black
-        tree to represent the runnable set rather than round-robin with a linked list.
+        Parallelism is not a planned feature, though it's possible it may
+        later be done at the library level with a word like DELEGATE
+        explicitly shunting a task onto a separate core.
 
-        No parallelism or synchronization because this system is designed to
-        run on single-core processors and does not make use of features like
-        hyperthreading either, and synchronization is not an issue since code
-        runs in ring 0 with the ability to mask interrupts for critical sections.
+        As for concurrency, the plan is a fair virtual-runtime-based scheduler
+        using cooperative multitasking (since everything's in ring 0 anyway
+        preemptive multitasking doesn't really confer any benefits, and would
+        make concurrent programs a lot harder to code due to needing to deal with
+        atomicity everywhere).
 
-        Also, it's important to note that concurrency interacts with word
-        implementation lifetime, if a word is redefined with PATCH while one
-        or more execution contexts contain it somewhere along the call chain,
-        then it cannot be freed yet, thus when concurrency is implemented then
-        the DELETE or PATCH operations will need to cooperate with the
-        scheduler and temporarily make each task that references it boost the
-        refcount, as well as insert a callback that will decrement the
-        refcount and possibly free the impl.
+        As for the API, that's going to be very similar to <stdco.f> from
+        my previous language, SmolForth:
 
-        This is pretty slow, but well, that's what you get when trying
-        to change hot code in a running system. Remember, our target is
-        not extremely performant hot code reload, its good performance
-        normally when the system is not being changed, and the *ability*
-        to change it at runtime if you wish, and do so without recompiling
-        everything.
+            SUSPEND - Suspend the current task until further notice. (Don't
+                      call this unless you've scheduled anything else to wake
+                      the task, otherwise it'll just be suspended forever.)
+
+            YIELD - Yield, entering the scheduler and then another task, or if
+                    this is the only runnable task, do nothing.
+
+            CHECKPOINT - Yield if the task's quantum has expired, else do
+                         nothing. (quantum is set as a scheduler constant in
+                         milliseconds)
+
+            END_TASK - Taking a task pointer, kill that task, and release all
+                       resources associated with it.
+
+            WAKE_TASK - Given a task, make it runnable.
+
+            SPAWN_TASK - Given an xt and argument count, as well as arguments,
+                         spawn a new task that will begin execution at said xt.
+
+        Note that concurrency also influences impl lifetime, a word
+        implementation may not be reclaimed unless its reference count is 0, *and*
+        no active or suspended tasks reference it ("reference" meaning that
+        the saved eip is inside it, or one of the addresses on the return
+        stack is).
 
     Language semantics:
         See SmolForth at github.com/sambokena513/SmolForth, language semantics are
