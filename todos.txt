@@ -143,3 +143,31 @@ Critical Issues:
 
     ---
     Eyyyy, fixed it now, no more critical issue!
+
+    - Optimization. Currently assembly primitives are essentially just opaque
+      ABI-compliant functions, ideally we don't want this, because it makes
+      optimization nearly impossible. Who would've thought, you actually need
+      to know the number of arguments and return values of a function to
+      optimize its callers XD. Thankfully this isn't that bad yet. I'll need
+      to rework the WordImpl and IR formats a bit, as well as the assembly
+      macros, and rewrite some code to now describe its stack effects, but I
+      can do that with a relatively simple encoding:
+
+            [popped][values][pushed][values]
+
+      An example for SWAP'd be:
+
+            02 00 01 02 01 00
+
+      We use a byte for the count popped, and a byte for the count pushed, as
+      well as one-byte logical value identifiers, letting us describe stack
+      transformation such as done by DUP or SWAP. 255 will be reserved in the
+      length bytes as "unknown" for the variable stack effect words.
+
+      This also means altering the IMPL_PRIM macro. I'm thinking of just
+      making it variadic with the extra arguments being the bytes to emit for
+      the IR. This also changes the overall IR format a bit now, as now its
+      prefixed with this stack effect header. (maybe not do that, instead add
+      the stack effect as a separate field) Also, we should probably change
+      the weird length-suffixed IR encoding to be more normal so the struct
+      layout stops being so weird.
