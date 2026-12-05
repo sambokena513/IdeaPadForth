@@ -85,18 +85,22 @@ org 0 ; not actually loaded at 0x00000000, but this gives us simple relative lab
 
 ; emit a WordImpl struct for a primitive word,
 ; args are the name of the word's code label, and initial refcount
-%macro IMPL_PRIM 2
+%macro IMPL_PRIM 3+
     %push impl_ctx
-    %$impl_start:
+    %define %$refcount %2
+    %define %$stack_effect %3
 
-    dd %2
     dd (%$impl_end - $$) - (%$impl_start - $$)
-    dd 0 ; no IR for primitive/anonymous words
+
+    %$impl_start:
     %1 %+ _IMPL: ; make this word's impl available to other macros
 %endmacro
 
 %macro END_IMPL 0
     %$impl_end:
+    dd 0 ; no IR for primitive words
+    dd %$refcount
+    db %$stack_effect
     %pop
 %endmacro
 
@@ -394,7 +398,7 @@ HEADER 0, WD_TABLE, IMPL_TABLE, DICT, GVCT
 
 ; word implementation table
 START_SECTION IMPL_TABLE
-    IMPL_PRIM INIT, 1
+    IMPL_PRIM INIT, 1, 0, 0
         mov eax, [0x7c20]
 
         ; set tick counter to 0 since we just booted
@@ -591,7 +595,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; main loop
-    IMPL_PRIM KMAIN, 1
+    IMPL_PRIM KMAIN, 1, 0, 0
         PROLOGUE
 
         ; a simple superloop that calls all of the work handlers which have pending work
@@ -676,7 +680,7 @@ START_SECTION IMPL_TABLE
     ; so that users can replace it interactively to temporarily make something happen
     ; on every timer tick, this implementation just increments the top-right of the screen,
     ; serving as a kind of OS "heartbeat" so you know if it actually stalled or is just waiting
-    IMPL_PRIM TIMER_HOOK, 1
+    IMPL_PRIM TIMER_HOOK, 1, 0, 0
         PROLOGUE
         mov eax, [0x7c20]
 
@@ -718,7 +722,7 @@ START_SECTION IMPL_TABLE
     ; process scan code into key events and put them into the main keyboard consumer's ring buffer,
     ; a key event in this system is an 8-bit integer consisting of a 7-bit keycode from 1 to 127 (0 is reserved),
     ; and a top flag bit that is clear for key *presses* and set for key *releases*.
-    IMPL_PRIM KEYBOARD_DRIVER, 1
+    IMPL_PRIM KEYBOARD_DRIVER, 1, 0, 0
         PROLOGUE
         .dequeue:
             mov eax, [0x7c20]
@@ -995,7 +999,7 @@ START_SECTION IMPL_TABLE
     ; decode into ascii characters, and buffer them into a line,
     ; which may be submitted to an application by pressing any character
     ; that maps to a newline
-    IMPL_PRIM TERMINAL_DRIVER, 1
+    IMPL_PRIM TERMINAL_DRIVER, 1, 0, 0
         PROLOGUE
         .loop:
             mov eax, [0x7c20]
@@ -1225,7 +1229,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; process commands (placeholder at the moment, just prints tokens)
-    IMPL_PRIM INTERPRET, 1
+    IMPL_PRIM INTERPRET, 1, 255, 255
         PROLOGUE
         mov eax, [0x7c20]
         cmp byte [eax + (shell_state - GVCT_START)], 0
@@ -1374,7 +1378,7 @@ START_SECTION IMPL_TABLE
     ; currently only the highest-level PANIC is implemented
 
     ; takes string to print
-    IMPL_PRIM OOPS, 1
+    IMPL_PRIM OOPS, 1, 0, 0
         ; no ret here, but intermediate calls still need it
         ; to be ABI-compliant up to that point, so we need this
         PROLOGUE
@@ -1429,13 +1433,13 @@ START_SECTION IMPL_TABLE
             jmp .hang
     END_IMPL
 
-    IMPL_PRIM STRESS, 1
+    IMPL_PRIM STRESS, 1, 0, 0
         ; TODO: when I implement this,
         ; there shouldn't be a prologue or epilogue since STRESS is not allowed to make function calls
         ret
     END_IMPL
 
-    IMPL_PRIM PANIC, 1
+    IMPL_PRIM PANIC, 1, 0, 0
         ; no prologue or epilogue because PANIC does not perform function calls
         cli
 
@@ -1484,7 +1488,7 @@ START_SECTION IMPL_TABLE
     ; does not enable interrupts, since you still need to bind your ISRs to the important
     ; IRQs and exceptions first for safety. Also, you will still need to unmask the IRQs
     ; that you want to receive.
-    IMPL_PRIM INT_INIT, 1
+    IMPL_PRIM INT_INIT, 1, 0, 0
         PROLOGUE
         ; load IDT
         mov eax, [0x7c20]
@@ -1566,7 +1570,7 @@ START_SECTION IMPL_TABLE
 
     ; like calling words with FCALL, ISRs set by SET_INT can have their impl change,
     ; but mismatched generation counters are not checked (only EXECUTE checks that)
-    IMPL_PRIM SET_INT, 1
+    IMPL_PRIM SET_INT, 1, 3, 2, 1, 0, 0
         PROLOGUE
         ; set eax to the GVCT base
         mov eax, [0x7c20]
@@ -1609,7 +1613,7 @@ START_SECTION IMPL_TABLE
 
     ; irq 0 handler, increments a tick counter,
     ; also acts as a basic watchdog
-    IMPL_PRIM TIMER_INT, 1
+    IMPL_PRIM TIMER_INT, 1, 0, 0
         ; switch to interrupt execution context
         ISR_STACK_PIVOT
         pushad
@@ -1664,7 +1668,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; irq 1 handler
-    IMPL_PRIM KEYBOARD_INT, 1
+    IMPL_PRIM KEYBOARD_INT, 1, 0, 0
         ISR_STACK_PIVOT
         pushad
 
@@ -1704,7 +1708,7 @@ START_SECTION IMPL_TABLE
     ; initialize a console, returns -1 on failure, otherwise pointer to the console
     ; placeholder implementation, currently always returns a 50-line 40-column logical
     ; console mapped to the first VGA page
-    IMPL_PRIM CONSOLE_INIT, 1
+    IMPL_PRIM CONSOLE_INIT, 1, 0, 1
         PROLOGUE
 
         ; allocate memory
@@ -1833,7 +1837,7 @@ START_SECTION IMPL_TABLE
     ; takes the console pointer, x_y coords (packed into one dword),
     ; and glyph + attributes (packed into one word)
 
-    IMPL_PRIM RENDER_GLYPH, 1
+    IMPL_PRIM RENDER_GLYPH, 1, 3, 2, 1, 0, 0
         PROLOGUE
 
         DPOPR ecx ; console
@@ -1903,7 +1907,7 @@ START_SECTION IMPL_TABLE
     ; high word is y, and low word is x, note that this function is not really a "heavy config operation",
     ; it's best not to cache the result of this, but instead call it before every render_glyph() call to get
     ; the available size (which could in theory change at runtime)
-    IMPL_PRIM QUERY_SIZE, 1
+    IMPL_PRIM QUERY_SIZE, 1, 1, 0, 1, 1
         PROLOGUE
         DPOPR eax
         DPUSH dword [eax + 4]
@@ -1913,7 +1917,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; given a console and x/y coordinates (packed in dword), return what is at that logical cell, or -1 on error
-    IMPL_PRIM QUERY_CELL, 1
+    IMPL_PRIM QUERY_CELL, 1, 2, 1, 0, 1, 3
         PROLOGUE
         DPOPR ecx ; console
         DPOPR ebx ; x and y coords
@@ -1949,7 +1953,7 @@ START_SECTION IMPL_TABLE
 
     ; clear the screen of a logical console, takes console and the glyph-attribute
     ; pair to fill the console with
-    IMPL_PRIM CLS, 1
+    IMPL_PRIM CLS, 1, 2, 1, 0, 0
         PROLOGUE
         DPOPR ebx
 
@@ -2002,7 +2006,7 @@ START_SECTION IMPL_TABLE
     ; initialize terminal, args are the console to display on
     ; and attribute bytes to use for normal text and for the cursor
     ; returns 0 on success, or -1 on failure
-    IMPL_PRIM TERMINAL_INIT, 1
+    IMPL_PRIM TERMINAL_INIT, 1, 3, 2, 1, 0, 1, 3
         PROLOGUE
         mov eax, [0x7c20]
 
@@ -2063,7 +2067,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; scroll the terminal back one line
-    IMPL_PRIM SCROLL, 1
+    IMPL_PRIM SCROLL, 1, 0, 0
         PROLOGUE
         ; stop displaying cursor by swapping it back with what's under it
         mov eax, [0x7c20]
@@ -2191,7 +2195,7 @@ START_SECTION IMPL_TABLE
 
     ; reset the cursor position of the terminal, and clear the screen
     ; with the current attribute bytes, then display the cursor
-    IMPL_PRIM TERM_RESET, 1
+    IMPL_PRIM TERM_RESET, 1, 0, 0
         PROLOGUE
         mov eax, [0x7c20]
         mov dword [eax + (terminal_cursor - GVCT_START)], 0
@@ -2219,7 +2223,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; move the cursor back one position
-    IMPL_PRIM TERM_BACKSPACE, 1
+    IMPL_PRIM TERM_BACKSPACE, 1, 0, 0
         PROLOGUE
         mov eax, [0x7c20]
 
@@ -2284,7 +2288,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; move the cursor back to the start of the line
-    IMPL_PRIM TERM_CR, 1
+    IMPL_PRIM TERM_CR, 1, 0, 0
         PROLOGUE
         ; undisplay old cursor position
         mov eax, [0x7c20]
@@ -2321,7 +2325,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; move the cursor down one line
-    IMPL_PRIM TERM_LN, 1
+    IMPL_PRIM TERM_LN, 1, 0, 0
         PROLOGUE
         mov eax, [0x7c20]
 
@@ -2371,7 +2375,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; print a character to the console
-    IMPL_PRIM PUTC, 1
+    IMPL_PRIM PUTC, 1, 1, 0, 0
         PROLOGUE
         cmp esi, 8 ; \b
         je .backspace
@@ -2459,7 +2463,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; print a string to the console, arguments are length and strptr
-    IMPL_PRIM PUTS, 1
+    IMPL_PRIM PUTS, 1, 2, 1, 0, 0
         PROLOGUE
         .loop:
             cmp esi, 0
@@ -2483,7 +2487,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; print a 32-bit unsigned hex integer, does not print the leading '0x' or a trailing '\n'
-    IMPL_PRIM PUTH, 1
+    IMPL_PRIM PUTH, 1, 1, 0, 0
         PROLOGUE
         mov ecx, 8
         .loop:
@@ -2515,7 +2519,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; print a 32-bit signed decimal integer
-    IMPL_PRIM PUTI, 1
+    IMPL_PRIM PUTI, 1, 1, 0, 0
         PROLOGUE
         test esi, esi
         jns .positive
@@ -2579,7 +2583,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; get a character from the terminal, returns either the character, or 0 for no character
-    IMPL_PRIM GETC, 1
+    IMPL_PRIM GETC, 1, 0, 1, 0
         PROLOGUE
         mov eax, [0x7c20]
 
@@ -2613,7 +2617,7 @@ START_SECTION IMPL_TABLE
             ret
     END_IMPL
 
-    IMPL_PRIM INTERPRET_INIT, 1
+    IMPL_PRIM INTERPRET_INIT, 1, 0, 0
         PROLOGUE
         mov eax, [0x7c20]
         mov byte [eax + (terminal_cbuf_consumer - GVCT_START)], 3 ; we are task 3
@@ -2649,7 +2653,7 @@ START_SECTION IMPL_TABLE
 
     ; list all words in the dictionary by printing their names separated by spaces to the
     ; terminal
-    IMPL_PRIM WORDS, 1
+    IMPL_PRIM WORDS, 1, 0, 0
         PROLOGUE
 
         mov eax, [0x7c20]
@@ -2690,7 +2694,7 @@ START_SECTION IMPL_TABLE
     ; then the length is set to -1 and the state of the input stream is undefined.
     ; In this case you should probably read until you receive length 0 again to put
     ; the buffer back into a known state.
-    IMPL_PRIM WORD, 1
+    IMPL_PRIM WORD, 1, 0, 2, 1, 0
         PROLOGUE
         .loop:
             FCALL GETC
@@ -2740,7 +2744,7 @@ START_SECTION IMPL_TABLE
 
     ; attempt to resolve a string to an xt (index and generation), returns -1 and -1 if
     ; the word is not found
-    IMPL_PRIM FIND, 1
+    IMPL_PRIM FIND, 1, 2, 1, 0, 2, 3, 2
         ; set up stack frame, no need to adjust ebp since our locals
         ; are just the arguments
         PROLOGUE
@@ -2818,7 +2822,7 @@ START_SECTION IMPL_TABLE
     ; seconds, once we have a scheduler it should instead only kill the task where
     ; EXECUTE was called, and once we have exceptions it should throw an exception
     ; (which will kill the task if it is not caught)
-    IMPL_PRIM EXECUTE, 1
+    IMPL_PRIM EXECUTE, 1, 255, 255
         PROLOGUE
         DPOPR eax
         DPOPR ebx
@@ -2847,7 +2851,7 @@ START_SECTION IMPL_TABLE
 
     ; interpret a word, takes the count:pointer pair as an argument,
     ; stack effect is that of the word when interpreted
-    IMPL_PRIM INTERPRET_WORD, 1
+    IMPL_PRIM INTERPRET_WORD, 1, 255, 255
         PROLOGUE
         mov eax, [0x7c20]
         mov byte [eax + (interpret_state - GVCT_START)], 0
@@ -2894,7 +2898,7 @@ START_SECTION IMPL_TABLE
     ; given a length and strptr, attempt to parse the string as a supported numeric
     ; literal (currently just supports signed integers), returns an error code
     ; (0 for success, -1 for failure), and its value (undefined on error)
-    IMPL_PRIM NUMBER, 1
+    IMPL_PRIM NUMBER, 1, 2, 1, 0, 2, 3, 2
         PROLOGUE
 
         DPOPR ebx ; length
@@ -2970,7 +2974,7 @@ START_SECTION IMPL_TABLE
     ; also should push a success or error code instead of calling PANIC
 
     ; TODO: should also split this into a separate keyboard and PS/2 driver
-    IMPL_PRIM KEYBOARD_INIT, 1
+    IMPL_PRIM KEYBOARD_INIT, 1, 0, 0
         PROLOGUE
         ; disable scanning on keyboard first just in case, because
         ; in testing sometimes disabling the port itself is not enough,
@@ -3153,7 +3157,7 @@ START_SECTION IMPL_TABLE
 
     ; initialize a ring buffer, takes the pointer to the ring buffer struct (must have at least 16 + capacity bytes of space)
     ; the requested size in bytes, and the requested element size (1, 2, or 4) in bytes
-    IMPL_PRIM RING_INIT, 1
+    IMPL_PRIM RING_INIT, 1, 3, 2, 1, 0, 0
         PROLOGUE
         DPOPR eax
         DPOPR ebx
@@ -3169,7 +3173,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; reinitialize a ring buffer with its existing operand size and capacity, takes the ring buffer
-    IMPL_PRIM RING_REINIT, 1
+    IMPL_PRIM RING_REINIT, 1, 1, 0, 0
         PROLOGUE
         DPOPR eax
 
@@ -3181,7 +3185,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; check if a ring buffer is empty (returns zero for not empty and nonzero for empty), takes the pointer to the ring buffer struct
-    IMPL_PRIM RING_ISEMPTY, 1
+    IMPL_PRIM RING_ISEMPTY, 1, 1, 0, 1, 1
         PROLOGUE
         DPOPR eax
         mov ebx, [eax + 8]
@@ -3194,7 +3198,7 @@ START_SECTION IMPL_TABLE
     END_IMPL
 
     ; check if a ring buffer is full (returns zero for not full and nonzero for full), takes the pointer to the ring buffer struct
-    IMPL_PRIM RING_ISFULL, 1
+    IMPL_PRIM RING_ISFULL, 1, 1, 0, 1, 1
         PROLOGUE
         DPOPR eax
         mov ebx, [eax]
@@ -3210,7 +3214,7 @@ START_SECTION IMPL_TABLE
 
     ; enqueue an item into a ring buffer (use only if you know the buffer has space and didn't error!)
     ; takes the ring buffer and item
-    IMPL_PRIM RING_ENQUEUE, 1
+    IMPL_PRIM RING_ENQUEUE, 1, 2, 1, 0, 0
         PROLOGUE
         DPOPR eax
         DPOPR ebx
@@ -3250,7 +3254,7 @@ START_SECTION IMPL_TABLE
 
     ; dequeue an item from a ring buffer (use only if you know the buffer is nonempty and didn't error!)
     ; takes the ring buffer
-    IMPL_PRIM RING_DEQUEUE, 1
+    IMPL_PRIM RING_DEQUEUE, 1, 1, 0, 1, 1
         PROLOGUE
         DPOPR eax
 
@@ -3298,7 +3302,7 @@ START_SECTION IMPL_TABLE
 
     ; attempt to enqueue an item into a ring buffer, takes the ring buffer and item,
     ; and returns an error code (0 = good, 1 = overflow, other values are buffer-specific errors)
-    IMPL_PRIM RING_TRY_ENQUEUE, 1
+    IMPL_PRIM RING_TRY_ENQUEUE, 1, 2, 1, 0, 1, 2
         PROLOGUE
         ; check for prior errors
         movzx eax, word [esi + 6]
@@ -3336,7 +3340,7 @@ START_SECTION IMPL_TABLE
     ; attempt to dequeue an item from a ring buffer, takes the ring buffer,
     ; returns an error code (0 = good, 2 = underflow, other values are buffer-specific errors)
     ; and the item, the "item" is -1 if there was an error
-    IMPL_PRIM RING_TRY_DEQUEUE, 1
+    IMPL_PRIM RING_TRY_DEQUEUE, 1, 1, 0, 2, 2, 1
         PROLOGUE
         ; check for prior errors
         movzx eax, word [esi + 6]
@@ -3371,7 +3375,7 @@ START_SECTION IMPL_TABLE
 
     ; allocate from kernel arena, note that allocations made with this can never be freed
     ; we return -1 for allocation failure, otherwise a pointer to the allocated memory
-    IMPL_PRIM KRESERVE, 1
+    IMPL_PRIM KRESERVE, 1, 1, 0, 1, 1
         PROLOGUE
         DPOPR ebx ; amount to alloc
 
@@ -3406,7 +3410,7 @@ START_SECTION IMPL_TABLE
     ; finds the smallest e820 entry of type 1 in the memory map of at least that size,
     ; and overwrites its type with 129 (KARENA) as well as captures a pointer
     ; to it, returns 0 on success and -1 on failure
-    IMPL_PRIM KARENA_INIT, 1
+    IMPL_PRIM KARENA_INIT, 1, 1, 0, 1, 1
         PROLOGUE
         DPOPR ecx ; length
         mov eax, [0x7c20]
@@ -3455,7 +3459,7 @@ START_SECTION IMPL_TABLE
     ; after the call to this function all memory previously allocated
     ; with KRESERVE is rendered *invalid*, and the arena allocation pointer
     ; is reset to 0, making KRESERVE calls once more capable of succeeding
-    IMPL_PRIM KARENA_REINIT, 1
+    IMPL_PRIM KARENA_REINIT, 1, 0, 0
         PROLOGUE
         ; tiny impl, but it's worth it to make this a function
         ; just because it makes the intent clearer
@@ -3465,7 +3469,7 @@ START_SECTION IMPL_TABLE
         ret
     END_IMPL
 
-    IMPL_PRIM REBOOT, 1
+    IMPL_PRIM REBOOT, 1, 0, 0
         cli
         ; triple-fault
         mov dword [0], 0

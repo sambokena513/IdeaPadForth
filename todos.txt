@@ -171,3 +171,10 @@ Critical Issues:
       the stack effect as a separate field) Also, we should probably change
       the weird length-suffixed IR encoding to be more normal so the struct
       layout stops being so weird.
+
+    ---
+    eyup, I redid the README regarding the Impl struct, and changed the macros
+    to take the stack effects, and wrote out the effects for all the current words
+    I have, it now compiles, so it looks like this problem is now solved,
+    once I have a compiler, I can use this encoding to let the optimizer know
+    how values flow through programs.

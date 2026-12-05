@@ -17,9 +17,24 @@ Language design:
         contains a pointer to a code body, and generation number, as well as word
         flags.
 
-        Important word flags are IMMEDIATE and STATIC currently, more may come
-        later. STATIC marks a word descriptor as containing the same implementation
-        for its whole lifetime, this lets the compiler inline functions.
+        Word flags contain IMMEDIATE, STATIC, and PURE at the moment, more may
+        come in the future.
+
+        IMMEDIATE is in usual Forth fashion a flag that forces interpretation
+        of a word even in compile mode in the outer interpreter.
+
+        STATIC marks a descriptor-impl binding as never changing (in other
+        words, it forbids calls to PATCH or DELETE on a word descriptor),
+        allowing inlining.
+
+        PURE marks a word as operating on no external state save for its own
+        locals and the data stack, words that perform IO or use globals should
+        not be marked as PURE.
+
+        STATIC and PURE together are the main duo that enables aggressive
+        optimizations, a word like DUP is both STATIC and PURE, meaning the
+        compiler can choose to entirely eliminate a call to it based on its
+        knowledge of the stack effect for instance.
 
         Note that STATIC only means the descriptor-impl association is static,
         not that the implementation will always be loaded at the same address,
@@ -67,26 +82,44 @@ Language design:
 
             typedef struct WordDesc {
                 *void impl; // this is a direct pointer to machine code,
-                               subtracting sizeof(WordImplDesc) from this will give you the WordImpl
+                               subtracting 4 from this will give you the WordImpl
                 uint32 generation;
                 uint32 flags;
             } WordDesc;
 
         Word Implementation Struct:
 
-            typedef struct WordImplDesc {
-                uint32 refcount; // number of references to this impl
-                uint32 code_len; // length of machine code in bytes
-                IR[] ir; // used by other words for inlining if they reference this impl
-                            through a STATIC word descriptor
-                uint32 ir_len; // length of IR array in bytes
-            }
+            typedef struct StackEffect {
+                // number of values popped,
+                // then their logical ids (1-byte indices)
+                // and the same for pushes
+
+                // an example for encoding the effect of DUP would be:
+                //     01 00 02 00 00
+                // or in human readable format:
+                //     ( v0 -- v0 v0 )
+                // similarly, SWAP is:
+                //     02 01 00 02 00 01
+                // or ( v1 v0 -- v0 v1 )
+                uint8 pop_count;
+                uint8[pop_count] popped;
+                uint8 push_count;
+                uint8[push_count] pushed;
+            } StackEffect;
 
             typedef struct WordImpl {
-                WordImplDesc properties;
-                char[] code; // note that pointers to WordImpl's are actually
-                             // pointers to this code array, not to the WordImplDesc
-                             // that is higher in the struct
+                uint32 code_len; // length of machine code in bytes
+                char[] code; // note that the pointer a word descriptor has to
+                             // a word impl is actually a pointer to this, not
+                             // to the start of the WordImpl struct
+                uint32 ir_len; // length of IR array in bytes
+                IR[] ir; // used by optimizer and words like SEE for
+                         // recovering semantics and source code of a word
+                uint32 ref_count; // number of word descriptors referencing
+                                  // this impl
+                StackEffect stack_effect; // stack effect of this word,
+                                          // should probably remain the same
+                                          // on redefinition
             } WordImpl;
 
     Execution/Compilation model:
