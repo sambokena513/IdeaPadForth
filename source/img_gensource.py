@@ -1,6 +1,5 @@
 import sys
 
-# print the spliced version of a file
 def splice_file(filepath):
     sections = {"start": []}
     active_section = "start"
