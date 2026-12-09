@@ -1,0 +1,119 @@
+; img_arth.asm -- arithmetic, logic, and stack operations
+
+;@@impl
+    ; ( v0 -- v0 v0 )
+    IMPL_PRIM DUP, 1, 1, 0, 2, 0, 0
+        PROLOGUE
+        DDUP
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v1 v0 -- v0 v1 )
+    IMPL_PRIM SWAP, 1, 2, 1, 0, 2, 0, 1
+        PROLOGUE
+        DSWAP
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v2 v1 v0 -- v1 v0 v2 )
+    IMPL_PRIM ROT, 1, 3, 2, 1, 0, 3, 1, 0, 2
+        PROLOGUE
+        mov eax, esi
+        mov ebx, [ebp - 4]
+        mov ecx, [ebp - 8]
+
+        mov esi, ecx
+        mov [ebp - 4], eax
+        mov [ebp - 8], ebx
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v2 v1 v0 -- v0 v2 v1 )
+    IMPL_PRIM MINUS_ROT, 1, 3, 2, 1, 0, 3, 0, 2, 1
+        PROLOGUE
+        mov eax, esi
+        mov ebx, [ebp - 4]
+        mov ecx, [ebp - 8]
+
+        mov esi, ebx
+        mov [ebp - 4], ecx
+        mov [ebp - 8], eax
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v1 v0 -- v1 v0 v1 )
+    IMPL_PRIM OVER, 1, 2, 1, 0, 3, 1, 0, 1
+        PROLOGUE
+        DPUSH dword [ebp - 4]
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v1 v0 -- v0+v1 )
+    IMPL_PRIM DADD, 1, 2, 1, 0, 1, 2
+        PROLOGUE
+        add esi, [ebp - 4]
+        sub ebp, 4
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v1 v0 -- v0-v1 )
+    IMPL_PRIM DSUB, 1, 2, 1, 0, 1, 2
+        PROLOGUE
+        sub esi, [ebp - 4]
+        sub ebp, 4
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v1 v0 -- v0*v1 )
+    IMPL_PRIM DMUL, 1, 2, 1, 0, 1, 2
+        PROLOGUE
+        imul esi, [ebp - 4]
+        sub ebp, 4
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v1 v0 -- v0/v1 )
+    IMPL_PRIM DDIV, 1, 2, 1, 0, 1, 2
+        PROLOGUE
+        mov eax, esi
+        cdq
+        idiv dword [ebp - 4]
+        mov esi, eax
+        sub ebp, 4
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; todo: bitwise operations and more arithmetic
+
+;@@wd
+    WORD_DESC DUP, STATIC | PURE
+    WORD_DESC SWAP, STATIC | PURE
+    WORD_DESC ROT, STATIC | PURE
+    WORD_DESC MINUS_ROT, STATIC | PURE
+    WORD_DESC OVER, STATIC | PURE
+
+    WORD_DESC DADD, STATIC | PURE
+    WORD_DESC DSUB, STATIC | PURE
+    WORD_DESC DMUL, STATIC | PURE
+    WORD_DESC DDIV, STATIC | PURE
+
+;@@dict
+    DICT_ENTRY DUP, "DUP"
+    DICT_ENTRY SWAP, "SWAP"
+    DICT_ENTRY ROT, "ROT"
+    DICT_ENTRY MINUS_ROT, "-ROT"
+    DICT_ENTRY OVER, "OVER"
+
+    DICT_ENTRY DADD, "+"
+    DICT_ENTRY DSUB, "-"
+    DICT_ENTRY DMUL, "*"
+    DICT_ENTRY DDIV, "/"

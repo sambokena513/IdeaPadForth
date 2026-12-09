@@ -812,6 +812,15 @@
         ret
     END_IMPL
 
+    IMPL_PRIM DOT, 1, 1, 0, 0
+        PROLOGUE
+        FCALL PUTI
+        FCALL TERM_CR
+        FCALL TERM_LN
+        EPILOGUE
+        ret
+    END_IMPL
+
     ; get a character from the terminal, returns either the character, or 0 for no character
     IMPL_PRIM GETC, 1, 0, 1, 0
         PROLOGUE
@@ -860,6 +869,7 @@
     WORD_DESC PUTS, 0
     WORD_DESC PUTH, 0
     WORD_DESC PUTI, 0
+    WORD_DESC DOT, 0
 
     WORD_DESC GETC, 0
 
@@ -875,6 +885,7 @@
     DICT_ENTRY PUTS, "PUTS"
     DICT_ENTRY PUTH, "PUTH"
     DICT_ENTRY PUTI, "PUTI"
+    DICT_ENTRY DOT, "."
     DICT_ENTRY GETC, "GETC"
 
 ;@@gvct

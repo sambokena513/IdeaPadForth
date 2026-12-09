@@ -390,6 +390,12 @@ org 0 ; not actually loaded at 0x00000000, but this gives us simple relative lab
                           ; the scancode buffer and set this variable back to NEUTRAL to try to restart
                           ; the driver
 
+; word flags
+%define IMMEDIATE 1
+%define HIDDEN 2
+%define STATIC 4
+%define PURE 8
+
 ; ----
 ; CODE
 ; ----
@@ -1013,6 +1019,7 @@ START_SECTION IMPL_TABLE
             jmp .hang
     END_IMPL
 
+    ;##source/img_arth.asm@@impl
     ;##source/img_shell.asm@@impl
     ;##source/img_fatal.asm@@impl
     ;##source/img_console.asm@@impl
@@ -1049,6 +1056,9 @@ START_SECTION WD_TABLE
     ; ring buffers
     ;##source/img_ringbuf.asm@@wd
 
+    ; arithmetic, logic, and stack operations
+    ;##source/img_arth.asm@@wd
+
     ; kernel arena
     WORD_DESC KRESERVE, 0
     WORD_DESC KARENA_INIT, 0
@@ -1072,6 +1082,7 @@ START_SECTION DICT
     DICT_ENTRY KARENA_INIT, "KARENA_INIT"
     DICT_ENTRY KARENA_REINIT, "KARENA_REINIT"
     DICT_ENTRY REBOOT, "REBOOT"
+    ;##source/img_arth.asm@@dict
     ;##source/img_shell.asm@@dict
     ;##source/img_fatal.asm@@dict
     ;##source/img_console.asm@@dict
