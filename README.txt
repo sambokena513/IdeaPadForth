@@ -577,7 +577,7 @@ OS Architecture (so far, this section is subject to change):
                     - bits 15..0  - current glyph and attribute byte of character cell
 
                 Additionally, a console also needs to provide this struct for
-                compositor to be able to interact with it:
+                the compositor to be able to interact with it:
 
                     struct {
                         uint32 cell_buf;
@@ -715,3 +715,73 @@ OS Architecture (so far, this section is subject to change):
 
                     However each implementation is free to add its own extra fields
                     for internal state.
+
+        Planned driver architecture in the future:
+
+            There are three terms to get familiarized with here; driver
+            providers, drivers, and driver instances. A driver is a struct
+            providing the standard init() and deinit() functions, which
+            respectively return, and destroy, driver *instances*, as well as
+            providing a list of its own dependencies, in the forms of driver
+            providers.
+
+            Here is a C-style struct definition of a driver:
+
+                typedef struct Driver {
+                    xt init;
+                    xt deinit;
+                    uint32 dependency_count;
+                    DriverProvider *dependencies;
+                } Driver;
+
+            init() should take no arguments, and return a driver instance and
+            error code, deinit() should take a driver instance, and return an
+            error code.
+
+            Next, driver providers:
+
+                typedef struct DriverProvider {
+                    xt load;
+                    xt unload;
+                } DriverProvider;
+
+            load() should take no arguments, and return a Driver struct and
+            error code, unload() should take a Driver struct and return an
+            error code.
+
+            Finally, driver instances are nonstandard apart from the specific
+            interfaces they provide on a per-abstraction basis (for instance a
+            terminal driver struct will require the layout explained in our
+            terminal abstraction).
+
+            To summarize the architecture, we have driver providers, which
+            deal with making a driver available to run (such as by reading the
+            disk and loading the code into memory), drivers, which can be
+            initialized and deinitialized (binding to a specific device is
+            done after initialization through the instance struct), and driver
+            instances, which finally provide the actual non-standard callbacks
+            that let you interface with a device.
+
+            Now, for some edge cases, such as when these various functions
+            should return errors:
+
+                load() - should return an error if something during loading
+                         the driver fails, such as a disk read not succeeding,
+                         but also if the driver already is available, then it
+                         shouldn't somehow load it again, but rather return an
+                         error that the driver is already loaded.
+
+                init() - unlike load(), init() can and should be called
+                         multiple times in order to get multiple driver instances
+
+                unload() - should never be called if there are running
+                           instances of a driver, but does not itself check
+                           this
+
+                deinit() - should realistically only return an error code if
+                           the driver is busy with something
+
+            Also, all of these functions should be transactional, this means
+            that if you call init() and get an error, then no memory should be
+            allocated, or similarly, if you call unload() and get an error
+            then the loaded driver should still be loaded, and work.

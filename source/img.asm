@@ -536,6 +536,10 @@ START_SECTION IMPL_TABLE
         and al, ~((1 << 0) | (1 << 1))
         out mPICd, al
 
+        in al, sPICd
+        and al, ~(1 << (12 - 8))
+        out sPICd, al
+
         ; initialize command interpreter
         FCALL INTERPRET_INIT
         DPOPR ebx
