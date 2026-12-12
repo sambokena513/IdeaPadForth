@@ -102,6 +102,60 @@
         ret
     END_IMPL
 
+    ; ( v0 -- v1 )
+    IMPL_PRIM FETCHB, 1, 1, 0, 1, 1
+        PROLOGUE
+        movsxb esi, byte [esi]
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v0 -- v1 )
+    IMPL_PRIM FETCHW, 1, 1, 0, 1, 1
+        PROLOGUE
+        movsxw esi, word [esi]
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v0 -- v1 )
+    IMPL_PRIM FETCHD, 1, 1, 0, 1, 1
+        PROLOGUE
+        mov esi, dword [esi]
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v1 v0 -- )
+    IMPL_PRIM STOREB, 1, 2, 1, 0, 0
+        PROLOGUE
+        DPOPR eax
+        DPOPR ebx
+        mov byte [eax], bl
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v1 v0 -- )
+    IMPL_PRIM STOREW, 1, 2, 1, 0, 0
+        PROLOGUE
+        DPOPR eax
+        DPOPR ebx
+        mov word [eax], bx
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( v1 v0 -- )
+    IMPL_PRIM STORED, 1, 2, 1, 0, 0
+        PROLOGUE
+        DPOPR eax
+        DPOPR ebx
+        mov dword [eax], ebx
+        EPILOGUE
+        ret
+    END_IMPL
+
     ; todo: bitwise operations and more arithmetic
 
 ;@@wd
@@ -116,6 +170,13 @@
     WORD_DESC DMUL, STATIC | PURE
     WORD_DESC DDIV, STATIC | PURE
 
+    WORD_DESC FETCHB, STATIC | PURE
+    WORD_DESC FETCHW, STATIC | PURE
+    WORD_DESC FETCHD, STATIC | PURE
+    WORD_DESC STOREB, STATIC | PURE
+    WORD_DESC STOREW, STATIC | PURE
+    WORD_DESC STORED, STATIC | PURE
+
 ;@@dict
     DICT_ENTRY DUP, "DUP"
     DICT_ENTRY SWAP, "SWAP"
@@ -127,3 +188,10 @@
     DICT_ENTRY DSUB, "-"
     DICT_ENTRY DMUL, "*"
     DICT_ENTRY DDIV, "/"
+
+    DICT_ENTRY FETCHB, "@b"
+    DICT_ENTRY FETCHW, "@w"
+    DICT_ENTRY FETCHD, "@d"
+    DICT_ENTRY STOREB, "!b"
+    DICT_ENTRY STOREW, "!w"
+    DICT_ENTRY STORED, "!d"
