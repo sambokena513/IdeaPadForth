@@ -1,0 +1,125 @@
+
+;  img_mem.asm
+;
+;  Copyright (C) 2026 Samuel Peciar
+;
+;  This program is free software: you can redistribute it and/or modify
+;  it under the terms of the GNU General Public License as published by
+;  the Free Software Foundation, either version 3 of the License, or
+;  any later version.
+
+
+
+;@@impl
+
+    ; allocate from kernel arena, note that allocations made with this can never be freed
+    ; we return -1 for allocation failure, otherwise a pointer to the allocated memory
+    IMPL_PRIM KRESERVE, 1, 1, 0, 1, 1
+        PROLOGUE
+        DPOPR ebx ; amount to alloc
+
+        mov eax, [0x7c20]
+        mov edx, [eax + (karena_entry - GVCT_START)] ; e820 entry
+        mov ecx, [eax + (karena_here - GVCT_START)] ; arena allocation index
+
+        ; if the new index'd be out of bounds, fail
+        add ebx, ecx
+        jc .fail
+        cmp ebx, dword [edx + 8]
+        ja .fail
+
+        ; save updated idx, and return the previous idx + base,
+        ; if the address overflows, abort and fail
+        .success:
+        add ecx, [edx]
+        jc .fail
+        mov [eax + (karena_here - GVCT_START)], ebx
+
+        DPUSH ecx
+        EPILOGUE
+        ret
+
+        .fail:
+        DPUSH -1
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; initialize kernel arena, takes requested minimum size
+    ; finds the smallest e820 entry of type 1 in the memory map of at least that size,
+    ; and overwrites its type with 129 (KARENA) as well as captures a pointer
+    ; to it, returns 0 on success and -1 on failure
+    IMPL_PRIM KARENA_INIT, 1, 1, 0, 1, 1
+        PROLOGUE
+        DPOPR ecx ; length
+        mov eax, [0x7c20]
+
+        mov ebx, [0x7c00] ; start of smap
+        .loop:
+            cmp ebx, [0x7c04] ; end of smap
+            je .end
+
+            ; must be usable ram
+            cmp dword [ebx + 16], 1
+            jne .skip
+
+            ; must be in 4GB address space
+            cmp [ebx + 4], 0
+            jne .skip
+            cmp [ebx + 12], 0
+            jne .skip
+            mov edx, [ebx]
+            add edx, [ebx + 8]
+            jc .skip
+
+            ; must be of at least the requested length
+            cmp dword [ebx + 8], ecx
+            jb .skip
+
+            .success:
+                mov [ebx + 16], 129
+                mov dword [eax + (karena_entry - GVCT_START)], ebx
+                mov dword [eax + (karena_here - GVCT_START)], 0
+                DPUSH 0
+                EPILOGUE
+                ret
+
+            .skip:
+            add ebx, 20
+            jmp .loop
+
+        .end:
+            DPUSH -1
+            EPILOGUE
+            ret
+    END_IMPL
+
+    ; reset kernel arena, takes no arguments and has no return value,
+    ; after the call to this function all memory previously allocated
+    ; with KRESERVE is rendered *invalid*, and the arena allocation pointer
+    ; is reset to 0, making KRESERVE calls once more capable of succeeding
+    IMPL_PRIM KARENA_REINIT, 1, 0, 0
+        PROLOGUE
+        ; tiny impl, but it's worth it to make this a function
+        ; just because it makes the intent clearer
+        mov eax, [0x7c20]
+        mov [eax + (karena_here - GVCT_START)], 0
+        EPILOGUE
+        ret
+    END_IMPL
+
+
+;@@wd
+    WORD_DESC KRESERVE, 0
+    WORD_DESC KARENA_INIT, 0
+    WORD_DESC KARENA_REINIT, 0
+
+;@@dict
+    DICT_ENTRY KRESERVE, "KRESERVE"
+    DICT_ENTRY KARENA_INIT, "KARENA_INIT"
+    DICT_ENTRY KARENA_REINIT, "KARENA_REINIT"
+
+;@@gvct
+    karena_entry dd 0 ; address of memory-map entry containing kernel arena
+    karena_here dd 0 ; offset from start of arena that new allocations start at
+
