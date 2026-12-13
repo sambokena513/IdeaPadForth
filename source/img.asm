@@ -468,6 +468,20 @@ START_SECTION IMPL_TABLE
         ret
     END_IMPL
 
+    IMPL_PRIM _CLI, 1, 0, 0
+        PROLOGUE
+        cli
+        EPILOGUE
+        ret
+    END_IMPL
+
+    IMPL_PRIM _STI, 1, 0, 0
+        PROLOGUE
+        sti
+        EPILOGUE
+        ret
+    END_IMPL
+
     ; note on interrupt handlers, they do not have traditional prologues or epilogues,
     ; and they execute in a separate shared ISR stack, they are allowed to make function calls,
     ; but not to non-reentrant functions
@@ -564,6 +578,8 @@ START_SECTION WD_TABLE
     ; interrupts
     WORD_DESC INT_INIT, 0
     WORD_DESC SET_INT, 0
+    WORD_DESC _CLI, 0
+    WORD_DESC _STI, 0
 
     ; console
     ;##source/img_console.asm@@wd
@@ -599,6 +615,8 @@ START_SECTION DICT
     DICT_ENTRY TIMER_HOOK, "TIMER_HOOK"
     DICT_ENTRY INT_INIT, "INT_INIT"
     DICT_ENTRY SET_INT, "SET_INT"
+    DICT_ENTRY _CLI, "CLI"
+    DICT_ENTRY _STI, "STI"
     DICT_ENTRY TIMER_INT, "TIMER_INT"
     DICT_ENTRY REBOOT, "REBOOT"
     ;##source/img_mem.asm@@dict

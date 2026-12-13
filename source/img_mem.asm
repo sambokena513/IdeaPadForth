@@ -46,9 +46,14 @@
     END_IMPL
 
     ; initialize kernel arena, takes requested minimum size
-    ; finds the smallest e820 entry of type 1 in the memory map of at least that size,
-    ; and overwrites its type with 129 (KARENA) as well as captures a pointer
-    ; to it, returns 0 on success and -1 on failure
+    ; finds the first e820 entry of type 1 in the memory map of at least that size,
+    ; and captures a pointer to it, returns 0 on success and -1 on failure
+
+    ; note that since the bootloader normalizes and sorts the memory map, this "first"
+    ; entry is likely to be the low memory starting at 0x26600, and since the EBDA as
+    ; well as on some computers the ISA memory hole is somewhere above that, it should
+    ; be impossible for this function to claim *all* of the memory on the computer
+    ; unless there really is no extended memory
     IMPL_PRIM KARENA_INIT, 1, 1, 0, 1, 1
         PROLOGUE
         DPOPR ecx ; length
@@ -77,7 +82,6 @@
             jb .skip
 
             .success:
-                mov [ebx + 16], 129
                 mov dword [eax + (karena_entry - GVCT_START)], ebx
                 mov dword [eax + (karena_here - GVCT_START)], 0
                 DPUSH 0
