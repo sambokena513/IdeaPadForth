@@ -744,3 +744,112 @@ OS Architecture (so far, this section is subject to change):
 
                     However each implementation is free to add its own extra fields
                     for internal state.
+
+        Planned driver architecture:
+
+                The driver subsystem is split into three parts: devices,
+                drivers, and interfaces.
+
+                A driver is attached to N devices, providing N interfaces, and
+                depending on N interfaces, an interface is a struct of
+                execution tokens allowing you to communicate with a device
+                (such as reading or writing blocks of a block device).
+
+                A device is simply a 64-bit identifier unique to it formatted
+                like:
+
+                    // idx field exists for the case of multiple of the same
+                    // device to differentiate between them, each field is 16 bits
+                    // to keep the idx field relatively stable, we mandate
+                    // breadth-first search as the way to enumerate devices on
+                    // busses and sub-busses
+                    [bus-id][idx][vendor-id][product-id]
+
+                An interface is a struct of this format:
+
+                    struct {
+                        // type is an enum representing the overall category
+                        // of interface, for instance IFACE_BLK, or IFACE_CONSOLE
+                        uint16 type;
+
+                        // id is simply a copy of the device id that was
+                        // attached to a driver producing this interface
+                        uint32 id_low;
+                        uint32 id_high;
+
+                        // the callbacks that let you communicate with the
+                        // device this interface represents
+                        uint32 callback_count;
+                        xt[] callbacks;
+                    }
+
+                This is the driver struct:
+
+                    struct {
+                        // enum of the driver state, values are:
+                        //  OFF -- initial value, as well as value after call to end()
+                        //  WAITING_DEPENDENCY -- waiting for a dependency with a timeout (configurable in the driver command line)
+                        //  MISSING_DEPENDENCY -- failed due to missing dependency
+                        //  INIT -- initializing internal state, cannot attach devices yet
+                        //  READY -- initialized, no devices are attached yet
+                        //  RUNNING -- initialized, and devices are attached
+                        //  FAILED -- failed during initialization
+                        uint32 state;
+
+                        // ask a driver if a device is recognized by it,
+                        // does not require the driver to be running
+                        xt probe ( device-id -- bool )
+
+                        // start or kill the driver, this handles
+                        // initialization and cleanup of global,
+                        // device-independent state, optionally,
+                        // for lower memory usage these functions can also
+                        // load code from disk for instance to avoid unused
+                        // drivers being in memory
+                        xt start; ( -- )
+                        xt end; ( -- )
+
+                        // attach or detach a device from a driver,
+                        // internally these functions will, based on the bus
+                        // the device comes from, find it again on said bus,
+                        // then find out relevant information from that, and
+                        // start driving it
+                        xt attach; ( device-id -- err )
+                        xt detach; ( device-id -- err )
+
+                        // driver command line, think of it as similar to
+                        // Linux's kernel command line, this exists to solve
+                        // the issue of how to pass arguments to something
+                        // when the start function has to take no arguments,
+                        // thus the driver's command line is effectively an
+                        // implicit argument
+                        uint32 cfg_len;
+                        char[] cfg;
+                    }
+
+                Upon detecting a device, the system will go through a global
+                driver table, and ask each driver if this device ID is
+                recognized by it, if no driver claims it, then we move on to
+                the next device and consider this one unsupported. If it is
+                claimed, then the appropriate driver is started, and
+                subsequently the device is *attached* to it, if the driver is
+                already running, then the device is simply attached to it.
+
+                This is a relatively simple framework that allows for
+                concurrently starting drivers, and basic device management,
+                while not overcomplicating anything with dependency resolution
+                or a full service manager. To summarize, everything revolves
+                around 2 tables, a global table of installed drivers, and a
+                global table of interfaces.
+
+                A lot of operations here for searching through these tables
+                are O(N), but that doesn't matter since you don't exactly plug
+                in new devices in a hot loop. Additionally, the simplicity of
+                this gives drivers a lot of freedom in how they want to work
+                internally, for instance a disk driver needs to always be
+                loaded into memory, so it can be in the kernel image and its
+                start() function only initialized the existing driver, but
+                another driver might choose to instead depend on a disk
+                driver, and thus only have its start() and end() functions
+                permanently in memory, with the rest being loaded or unloaded
+                dynamically.
