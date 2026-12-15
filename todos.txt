@@ -45,7 +45,7 @@ Features to add (in no particular order):
       (done, added cooked input, no raw for now, but this should be enough to
       implement a basic shell)
 
-    * Redo terminal and console drivers to make it cleaner and be able to
+    - Redo terminal and console drivers to make it cleaner and be able to
       handle things like translating characters (lf becomes crlf for instance),
       and be able to support copy-paste as well as mouse selections, as well
       as actually have line-buffering be optional so that apps requiring raw
@@ -56,7 +56,7 @@ Features to add (in no particular order):
 
 Major architecture features / subsystems to implement:
 
-    - Memory management. The plan is essentially an architecture split into
+    * Memory management. The plan is essentially an architecture split into
       physical and virtual memory management subsystems, where the physical
       memory manager is a buddy allocator + a page allocator backed by the
       buddy allocator, and the virtual memory manager can be the usual thing

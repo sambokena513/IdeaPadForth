@@ -758,12 +758,12 @@ OS Architecture (so far, this section is subject to change):
                 A device is simply a 64-bit identifier unique to it formatted
                 like:
 
-                    // idx field exists for the case of multiple of the same
-                    // device to differentiate between them, each field is 16 bits
-                    // to keep the idx field relatively stable, we mandate
-                    // breadth-first search as the way to enumerate devices on
-                    // busses and sub-busses
-                    [bus-id][idx][vendor-id][product-id]
+                    // idx is a monotonically-increasing bus-specific index,
+                    // meaning until reboot it produces an actually stable
+                    // identity, to find more info about a device from its id,
+                    // you can ask the relevant bus driver for info on a
+                    // device at an index
+                    [bus-id][idx]
 
                 An interface is a struct of this format:
 
@@ -772,10 +772,10 @@ OS Architecture (so far, this section is subject to change):
                         // of interface, for instance IFACE_BLK, or IFACE_CONSOLE
                         uint16 type;
 
-                        // id is simply a copy of the device id that was
+                        // this is simply a copy of the device id that was
                         // attached to a driver producing this interface
-                        uint32 id_low;
-                        uint32 id_high;
+                        uint32 bus-id;
+                        uint32 idx;
 
                         // the callbacks that let you communicate with the
                         // device this interface represents
