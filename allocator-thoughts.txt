@@ -1,0 +1,113 @@
+Aight, gotta make a buddy allocator in assembly.
+
+There are two separate problems here:
+
+    a) How to get memory for storing the page descriptors.
+    b) How to actually allocate memory.
+
+Time to jot down my thoughts on `a)`.
+    So, we'll have N buddy "regions" that are independently managed, and the
+    global buddy allocator will internally dispatch to the one from each of
+    these regions.
+
+    How large is N? Well, it's not the number of allocatable e820 entries, not
+    exactly... Since we need each individual region to be a power of two
+    multiple of a page in size. Or do we? We could simplify this by making it
+    more complex, a region just has *some* amount of memory represented as a
+    composition of differently-sized buddies, but the page descriptor struct
+    encodes whether a buddy is "alone", ie. its hypothetical buddy address
+    would be invalid. Yes, I think I'll do it like that.
+
+    Now, where will the page descriptors be stored? And how are they
+    formatted? Well, 64GB with 4096-byte pages means 16777216 total pages,
+    and log2(16777216) is 24. Now, we need to store these three pieces of
+    data:
+
+        - is this buddy "lonely"? (does ADDR XOR SIZE produce another valid
+          address?)
+
+        - what is the order of this buddy (order is the exponent to raise 2 to
+          before multiplying by 4096)
+
+        - is this buddy allocated, or free?
+
+        - if it is free, what comes before it in the free list for its order?
+
+        - if it is free, what comes after it in the free list for its order?
+
+    Now, some of this data may look redundant, but I assure you it is not. It
+    looks like we can tell if a buddy is allocated or free by just searching
+    the free list for it, if it does not come up, it must be allocated. But
+    this is an issue as it'd make coalescing O(N) due to ADDR XOR SIZE no
+    longer being capable of instantly giving us the answer. So this means we
+    have:
+
+        - 2 flags (lonely and alloc flags)
+        - 2 references (prev and next)
+
+    The naive programmer may decide to simply represent this as a 32-byte
+    struct for alignment:
+
+        struct {
+            uint32 flags;
+            uint32 order;
+            uint32 prev;
+            uint32 next;
+        }
+
+    A slightly smarter one may decide that alignment doesn't matter and pack
+    it as:
+
+        struct {
+            uint8 flags;
+            uint8 order;
+            uint32 prev;
+            uint32 next;
+        }
+
+    But this is still imperfect. We can actually achieve both alignment, and
+    a low size, more specifically, 8 bytes. How?? You might ask. Well it comes
+    down to the amount of managed memory. Recall how log2(MAX_PAGE_COUNT) is
+    24? That means that by storing page frame indices rather than pointers we
+    can make the next and prev fields only 24 bits. And that gives 8 free bits
+    in each reference, letting us finally pack this into 8 bytes like:
+
+            [flags][prev][order][next]
+
+    Using this is relatively simple, to dereference prev for instance we just
+    need the buddy region we are a part of, then we can perform:
+
+        PageDesc* prev = (PageDesc*)(region->descriptors)[(current->low & (2 << 24) - 1) - region->start_frame]
+
+    Same goes for next, and extracting the flags or order is also just a
+    matter of some bitwise operations.
+
+    So, all in all, the final struct is:
+
+        struct {
+            uint24 prev;
+            uint8 flags;
+            uint24 next;
+            uint8 order;
+        }
+
+    Alright, so circling back to the original problem, we've solved the size
+    of a page descriptor in the physical allocator now, but still, where do we
+    put them? Well, it depends on kernel state and the kernel arena a bit, but
+    it's roughly this:
+
+        - if it all fits in the kernel arena, put it there
+        - if it doesn't fit there, but the e820 entry we're describing is in
+          "low" memory (below 4GB mark), then cut out a part of the start of
+          that memory, and reserve that for its descriptors.
+        - if we have another buddy region already initialized, then try to
+          allocate from there
+        - finally, if there is no way to get memory for describing the area,
+          don't mark that as a usable region
+
+    That means we've solved problem A finally! Problem B is much simpler, as
+    we can just use the standard allocation and free log2(N) algorithms for
+    buddy allocation, with the slight difference that we first dispatch to the
+    appropriate region and afterwards perform the operation on said region
+    (technically just a constant factor since extra e820 entries cannot appear
+    after boot).
