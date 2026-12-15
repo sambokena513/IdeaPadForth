@@ -111,3 +111,12 @@ Time to jot down my thoughts on `a)`.
     appropriate region and afterwards perform the operation on said region
     (technically just a constant factor since extra e820 entries cannot appear
     after boot).
+
+    I just thought of a quick issue, though the fix is simple, our cute 24-bit
+    PFNs are just a tiny bit too short to encode whether something is the head
+    or tail of its free list. We can simply add that to the flag byte. Meaning
+    its:
+
+        [N/A:N/A:N/A:N/A:TAIL:HEAD:ALLOC:LONELY]
+
+    For the flag byte.
