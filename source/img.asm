@@ -166,40 +166,24 @@ START_SECTION IMPL_TABLE
         mov ebx, [eax + (karena_entry - GVCT_START)]
 
         mov ecx, [ebx]
-        mov edx, [ebx + 4]
         add ecx, [eax + (karena_here - GVCT_START)]
         adc edx, 0
 
-        DPUSH 10
-        DPUSH 13
         DPUSH [ebx + 8]
         add esi, [ebx]
-        DPUSH [ebx + 12]
-        add esi, [ebx + 4]
-
-        DPUSH '-'
         DPUSH ecx
-        DPUSH edx
-        DPUSH '-'
-
         DPUSH [ebx]
-        DPUSH [ebx + 4]
-        DPUSH 'x'
-        DPUSH '0'
-
-        FCALL PUTC
-        FCALL PUTC
-        FCALL PUTH
-        FCALL PUTH
-
-        FCALL PUTC
-        FCALL PUTH
-        FCALL PUTH
-        FCALL PUTC
 
         FCALL PUTH
-        FCALL PUTH
+        DPUSH '-'
         FCALL PUTC
+        FCALL PUTH
+        DPUSH '-'
+        FCALL PUTC
+        FCALL PUTH
+        DPUSH 13
+        FCALL PUTC
+        DPUSH 10
         FCALL PUTC
 
         mov eax, [0x7c20]

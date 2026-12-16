@@ -112,6 +112,7 @@ Time to jot down my thoughts on `a)`.
     (technically just a constant factor since extra e820 entries cannot appear
     after boot).
 
+    ADDENDUM 1:
     I just thought of a quick issue, though the fix is simple, our cute 24-bit
     PFNs are just a tiny bit too short to encode whether something is the head
     or tail of its free list. We can simply add that to the flag byte. Meaning
@@ -120,3 +121,52 @@ Time to jot down my thoughts on `a)`.
         [N/A:N/A:N/A:N/A:TAIL:HEAD:ALLOC:LONELY]
 
     For the flag byte.
+
+    ADDENDUM 2:
+    Actually, we can probably simplify this a good bit.
+    I don't think we really need separate buddy "regions" in the first place,
+    and thus we can avoid the overhead of first searching through them too.
+    Well... Kind of. We do need them due to the issue of finding the location
+    of the metadata for a particular PFN. If we have the buddy metadata, then
+    we have the PFN, but the inverse is not true without some searching.
+
+    So we still need the search occasionally (more specifically, for freeing
+    since with only the PFN we need to know what region we're in), but the
+    free lists themselves can actually be global rather than region-local.
+
+    I did consider that we could theoretically do some more bit tricks to
+    store a 4-bit region value inside the page descriptor, but the thing is
+    we can easily have more than 16 regions, and I want to reserve the 4 bits
+    for extra flags we might need in the future. So O(n) or O(log n) search
+    (more likely O(n) since for the upper limit of 255 entries this is tiny)
+    is gonna stick around for coalescing, but it doesn't affect us too much
+    and I can still call it log n in practice, because it's a small, *constant*
+    factor!
+
+    So alright, what does this tell us? We can represent the region list as
+    well, a list, singly-linked list that is, and search through it during
+    freeing once to find what region we're operating on (only call once during
+    the main free function, not once for each coalescing operation), this list
+    will be allocated in the kernel arena.
+
+    I also think that I disagree with my previous self on REVISION 1's idea of
+    allocating page descriptors in the kernel arena now. Honestly, that's not
+    really its purpose. Memory in the kernel arena is not aligned, and cannot
+    be freed, and while neither of these are technically a problem for page
+    descriptors (memory accesses on IA32 don't require alignment, and page
+    descriptors have a lifetime until reboot), it'd still complicate things
+    because in the general sense an allocation in the kernel arena failing is
+    considered to be a PANIC-worthy event. The arena is meant for critical
+    single-time allocations required for kernel initialization, not to
+    allocate various things for each subsystem we spin up.
+
+    Sure, at the moment we use it to allocate ring buffers for drivers, but
+    that's a stopgap measure until the buddy allocator works, that's not its
+    intended use case. The intended use case is stuff like this buddy region
+    list, or maybe later the driver and interface tables, as well as things
+    like the ISR stacks obv. and maybe an emergency kernel log buffer or
+    console (only the emergency versions of those though!).
+
+    So yep, basically, don't exhaust the kernel arena for unimportant
+    allocations thus causing it to fail when something actually really-really
+    needs it.
