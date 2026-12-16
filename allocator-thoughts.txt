@@ -170,3 +170,71 @@ Time to jot down my thoughts on `a)`.
     So yep, basically, don't exhaust the kernel arena for unimportant
     allocations thus causing it to fail when something actually really-really
     needs it.
+
+    ADDENDUM 3:
+    On PAE support; I want to support PAE at least to an extent (as much as
+    you can without processes, my OS design honestly might've fit AMD64 better
+    than IA32, but whatever, this is what I chose and I won't throw away
+    months of work on the off-chance something *might* be better, besides, I
+    have a different idea for if I ever make a 64-bit OS), so, what we can do
+    is take that global free list for the buddy allocator, and *restrict* it
+    to the 32-bit address space, with everything above 4GB only going to the
+    page frame allocator (prioritized of course).
+
+    Why? Well, with virtual memory we really have no need of contiguous
+    physical memory save for drivers (mainly for DMA). And most (read; nearly
+    all) devices of that era only support 32-bit DMA, so even if we can manage
+    36-bit addresses, the devices can't.
+
+    All in all, this means that for ordinary allocation we only need a free
+    page stack and the virtual memory manager, and for contiguous physical
+    memory we use the buddy allocator, initialized with only the entries in
+    the 32-bit address space.
+
+    Additionally, the OS will only ever manage 4GB of memory. That's something
+    that I have to emphasize here. Because my system does not have separate
+    address spaces for separate tasks, it means that no matter how you slice
+    it, only 4GB can be in use at a time. It's just that some of that 4GB may
+    be above physical address 4294967296.
+
+    This also means that our page descriptors can... yet again, be reworked!
+    We no longer need 24 bits to store the PFNs for them (though we still do
+    in the page frame allocator). Instead, we deal with a 4GB address space,
+    log2(4294967296 / 4096) = 20, meaning another 4 bits saved in both fields,
+    totaling an extra 8 bits! Now, how big does the order have to be? Well,
+    that's simple, exactly the same number! It needs to be able to store the
+    number 20, meaning that 5 bits should be enough.
+
+    So:
+        1 bit - "lonely"
+        1 bit - "allocated"
+        1 bit - head
+        1 bit - tail
+        5 bits - order
+        20 bits - prev
+        20 bits - next
+
+    Or in theory 49 bits. Of course, I'm not going to make it some crazy
+    tightly-packed bitfield, it's still going to be 8 bytes, but this lets us
+    have some extra bits to add more info. Earlier I mentioned the issue with
+    O(n) buddy region scanning to find the metadata for converting a PFN + the
+    current buddy into the other buddy. To avoid that being O(n), we'd need a
+    way to store the index of the region, and to also allocate it as an array
+    and not as a linked list.
+
+    Since I decided on allocating the metadata from the starts of managed
+    entries, and not the kernel arena, I can trivially allocate a simple array
+    one chunk at a time from the arena for regions, exploiting the fact that
+    subsequent arena allocations (provided all of them succeed) are contiguous.
+
+    So, how many bits do we need? 8. And that's precisely what we got from
+    this design cleanup, which means new page desc layout!!
+
+        [flags:8][region_low:4][prev:20][order:8][region_high:4][next:20]
+
+    It's surprisingly still not packed too tightly, in theory I can still put
+    another 4 flags in there, and pull out the top 3 bits of the order field
+    if I really end up needing them.
+
+    By now it's finally almost a proper pain-in-the-ass x86 bitfield struct!
+    Almost as bad as the GDT entry struct.
