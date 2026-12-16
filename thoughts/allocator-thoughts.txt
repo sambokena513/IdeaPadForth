@@ -238,3 +238,7 @@ Time to jot down my thoughts on `a)`.
 
     By now it's finally almost a proper pain-in-the-ass x86 bitfield struct!
     Almost as bad as the GDT entry struct.
+
+    ADDENDUM 4:
+    Btw for allocating the metadata we'll exclusively cut it out from the
+    start of managed entries.
