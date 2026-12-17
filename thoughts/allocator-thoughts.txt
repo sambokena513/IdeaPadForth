@@ -149,7 +149,7 @@ Time to jot down my thoughts on `a)`.
     the main free function, not once for each coalescing operation), this list
     will be allocated in the kernel arena.
 
-    I also think that I disagree with my previous self on REVISION 1's idea of
+    I also think that I disagree with my previous self on ADDENDUM 1's idea of
     allocating page descriptors in the kernel arena now. Honestly, that's not
     really its purpose. Memory in the kernel arena is not aligned, and cannot
     be freed, and while neither of these are technically a problem for page
@@ -276,3 +276,37 @@ Time to jot down my thoughts on `a)`.
 
     If all of these conditions are true, the buddy may not be coalesced with
     anything else.
+
+    ADDENDUM 6:
+    In fact, maintaining the extra region index does *not* suffice for making
+    finding the region O(1). We'll still maintain it anyway since it's not
+    exactly making anything worse, but for initially finding a page descriptor based on the
+    address of the page it is describing we still need to perform a search.
+
+    This is O(log n) with a balanced binary tree, which is easy enough to make
+    considering the regions are only initialized once (no need for a
+    self-balancing tree).
+
+    That makes the overall allocator's metadata:
+
+        free list set - array of free list heads for each order
+        buddy region array - array of buddy regions containing their metadata
+        buddy region tree - log2 index over buddy region array for searches
+        page descriptor arrays for each region
+
+    Of those I'll make the pointer to the free list set, buddy region array,
+    and buddy region tree global, and the rest can be found through following
+    pointers around.
+
+    Also, a slight correction to the order fields, it can't be 20, it'd
+    actually be 19 in the case of a 4GB buddy, since order 0, not 1,
+    represents a single page.
+
+    As for the region field, it's kinda useless but also not really, it's
+    still fine as basically a cached region value so we don't need to keep it
+    in a local, and we can also assert that buddyA->region == buddyB->region
+    for a bit more safety against corruption (if somehow BIOS gave us faulty
+    memory and we somehow booted, then it might cause some buddies to have
+    nonsensical region values relative to each other, and checking this is
+    pretty cheap compared to trying to calculate and compare anything more
+    significant; it's just 1 `cmp` instruction).

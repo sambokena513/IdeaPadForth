@@ -814,7 +814,7 @@ memtype_max:
     cmp ecx, edx
     jnb .end
         mov eax, edx
-    .end
+    .end:
     ret
 
 ; memory priorities

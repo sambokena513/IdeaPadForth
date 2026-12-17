@@ -9,8 +9,8 @@
 ;  any later version.
 
 
-
-bits 32
+cpu 386 ; so that NASM warns us if we start doing anything weird, this is meant to be able to at least in theory run on an 80386 after all
+bits 32 ; it's an IA32 system
 org 0 ; not actually loaded at 0x00000000, but this gives us simple relative label offsets
 
 ;##source/img_macros.asm@@start

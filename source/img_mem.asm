@@ -122,16 +122,86 @@
         ret
     END_IMPL
 
+    ; ( -- 0 | -1 )
+    ; initialize the buddy allocator,
+    ; returns -1 on failure and 0 on success,
+    ; note that this is not transactional, a failure may have allocated kernel arena memory,
+    ; and should be treated as a fatal kernel error
+    IMPL_PRIM BUDDY_INIT, 1, 0, 1, 0
+        PROLOGUE
+        ; todo
+
+        ; first, do a pass over the memory map and collect all usable entries into
+        ; buddy region array
+
+            ; for each e820 entry of type 1:
+                ; if it is the kernel arena entry, treat the start as 64KB higher and length as 64KB shorter
+                ; round up the start to a 4KB boundary, and round down the end to a 4KB boundary
+                ; if the rounded entry describes 0 pages or only 1 page, skip it
+                ; construct a buddy region from the modified entry, and add it to the region array
+
+        ; second, make balanced binary tree of buddy regions
+
+        ; third, make free list set (initialized based on actual largest possible buddy)
+
+        ; finally, initialize all page descriptors and fill free lists
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( order -- addr | -1 )
+    ; allocate memory from the buddy allocator,
+    ; returns *physical* address
+    IMPL_PRIM BUDDY_ALLOC, 1, 1, 0, 1, 1
+        PROLOGUE
+        ; todo
+
+        ; first, index free list set with order and attempt to pop from it,
+        ; if this does not work try splitting from the next one,
+        ; if that does not work climb higher, etc.
+
+        ; once found, if exact match return it and change page descriptor's ALLOC
+        ; flag to 1, or else perform splitting until you reach the original order again
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( addr -- )
+    ; release memory at physical address <addr> from the buddy allocator
+    IMPL_PRIM BUDDY_FREE, 1, 1, 0
+        PROLOGUE
+        ; todo
+
+        ; first, search buddy region tree for one containing <addr>'s descriptor
+
+        ; next, if the descriptor's buddy is free, merge them together into a larger free buddy
+        ; and remove the buddy from free list, then perform the same check on that one,
+        ; stop once the descriptor's buddy is either not free,
+        ; or the descriptor's lonely bit is set and the order_lonely field is equal to order
+
+        ; finally, add the descriptor into the free list of its order
+        EPILOGUE
+        ret
+    END_IMPL
 
 ;@@wd
+    ; kernel arena
     WORD_DESC KRESERVE, 0
     WORD_DESC KARENA_INIT, 0
     WORD_DESC KARENA_REINIT, 0
+
+    ; buddy allocator
+    WORD_DESC BUDDY_INIT, 0
+    WORD_DESC BUDDY_ALLOC, 0
+    WORD_DESC BUDDY_FREE, 0
 
 ;@@dict
     DICT_ENTRY KRESERVE, "KRESERVE"
     DICT_ENTRY KARENA_INIT, "KARENA_INIT"
     DICT_ENTRY KARENA_REINIT, "KARENA_REINIT"
+    DICT_ENTRY BUDDY_INIT, "BUDDY_INIT"
+    DICT_ENTRY BUDDY_ALLOC, "BUDDY_ALLOC"
+    DICT_ENTRY BUDDY_FREE, "BUDDY_FREE"
 
 ;@@gvct
     karena_entry dd 0 ; address of memory-map entry containing kernel arena
