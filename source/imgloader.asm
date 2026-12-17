@@ -797,40 +797,33 @@ memtype_max:
     ; assign scalar priority score to event A and event B,
     ; storing in eax for A and edx for B
     .get_priority_a:
-        cmp eax, 1
-        cmove ecx, [mempr1] ; usable RAM is the lowest priority
-        cmp eax, 2
-        cmove ecx, [mempr3] ; firmware reserved loses to unknown types and to NVS
-        cmp eax, 3
-        cmove ecx, [mempr2] ; ACPI_RECLAIMABLE is reclaimable, and therefore loses to everything but usable RAM
-        cmp eax, 4
-        cmove ecx, [mempr4] ; NVS only loses to bad memory
         cmp eax, 5
-        cmove ecx, [mempr5] ; bad memory should override everything else since it could be dangerous to access it
+        ja .end_get_priority_a
+
+        mov ecx, [mempr + eax*4]
+    .end_get_priority_a:
 
     .get_priority_b:
-        cmp ebx, 1
-        cmove edx, [mempr1]
-        cmp ebx, 2
-        cmove edx, [mempr3]
-        cmp ebx, 3
-        cmove edx, [mempr2]
-        cmp ebx, 4
-        cmove edx, [mempr4]
         cmp ebx, 5
-        cmove edx, [mempr5]
+        ja .end_get_priority_b
+
+        mov edx, [mempr + eax*4]
+    .end_get_priority_b:
 
     mov eax, ecx
     cmp ecx, edx
-    cmovb eax, edx
+    jnb .end
+        mov eax, edx
+    .end
     ret
 
-; because CMOVcc can't deal with immediates
-mempr1 dd 1
-mempr2 dd 2
-mempr3 dd 3
-mempr4 dd 4
-mempr5 dd 5
+; memory priorities
+mempr:
+dd 1; usable RAM is the lowest priority
+dd 3; firmware reserved loses to unknown types and to NVS
+dd 2; ACPI_RECLAIMABLE is reclaimable, and therefore loses to everything but usable RAM
+dd 4; NVS only loses to bad memory
+dd 5; bad memory should override everything else since it could be dangerous to access it
 
 ; macro for printing an event inside sanitize_smap
 %macro PRINT_EVENT 0
