@@ -163,29 +163,18 @@ START_SECTION IMPL_TABLE
 
         ; print out kernel arena memory
         mov eax, [0x7c20]
-        mov ebx, [eax + (karena_entry - GVCT_START)]
 
-        mov ecx, [ebx]
-        add ecx, [eax + (karena_here - GVCT_START)]
-        adc edx, 0
+        DPUSH dword [eax + (karena_limit - GVCT_START)]
+        DPUSH dword [eax + (karena_here - GVCT_START)]
 
-        DPUSH [ebx + 8]
-        add esi, [ebx]
-        DPUSH ecx
-        DPUSH [ebx]
-
-        FCALL PUTH
-        DPUSH '-'
+        FCALL PUTI
+        DPUSH '/'
         FCALL PUTC
-        FCALL PUTH
-        DPUSH '-'
-        FCALL PUTC
-        FCALL PUTH
-        DPUSH 13
-        FCALL PUTC
+        FCALL PUTI
         DPUSH 10
         FCALL PUTC
 
+        ; print kernel init message
         mov eax, [0x7c20]
         mov ebx, [eax + (initmsg - GVCT_START)]
         lea eax, [eax + (initmsg - GVCT_START) + 4]
@@ -646,7 +635,7 @@ START_SECTION GVCT
 
     ; kernel messages
     greetingmsg string `FIF IMG REVISION 1\n`
-    initmsg string `Initialization complete. Entering main loop.\n`
+    initmsg string `INIT - Done.\n`
     watchdogmsg string `Kernel soft lockup detected.\n`
 
     ; struct used by the jmp far in INIT to reload CS

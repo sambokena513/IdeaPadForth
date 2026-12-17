@@ -242,3 +242,37 @@ Time to jot down my thoughts on `a)`.
     ADDENDUM 4:
     Btw for allocating the metadata we'll exclusively cut it out from the
     start of managed entries.
+
+    ADDENDUM 5:
+    Just noticed an issue, the "lonely" bit is actually kinda useless at the
+    moment, as it can't properly be preserved through multiple alloc/free
+    operations. However, this is fixable relatively easily, we just store the
+    order that it belongs to (ie. the lonely bit for buddy X is only
+    significant when buddy X has an order of 9).
+
+    This does require some mild changes, the flags byte will now be:
+
+        [N/A:N/A:OEXL:OEX:TAIL:HEAD:ALLOC:LONELY]
+
+    And the overall layout:
+
+        [flags:8][order_lonely:4][prev:20]
+        [region:8][order:4][next:20]
+
+    This brings it up to 62 bits allocated XD.
+    Now, 4 bits for the order are not enough, which is the reason for the new
+    OEXL and OEX fields, meaning "order extended - 'lonely'" and "order
+    extended" respectively. These bits are the 5th (top) bit for our two order
+    fields.
+
+    So for reading the order now we take the 4 bits from the order field, then
+    take the OEX bit (or for the other order the OEXL bit) and shift it up and
+    OR with the order.
+
+    For deciding whether to coalesce we need to check not just that the
+    corresponding buddy is free, but also that the current one is not lonely,
+    we check this by comparing the order field with the order_lonely field,
+    then making sure that OEX == OEXL, and finally checking the LONELY bit.
+
+    If all of these conditions are true, the buddy may not be coalesced with
+    anything else.

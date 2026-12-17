@@ -22,10 +22,11 @@
         mov edx, [eax + (karena_entry - GVCT_START)] ; e820 entry
         mov ecx, [eax + (karena_here - GVCT_START)] ; arena allocation index
 
-        ; if the new index'd be out of bounds, fail
+        ; if length + index overflows; fail,
+        ; else if length + index > limit, also fail
         add ebx, ecx
         jc .fail
-        cmp ebx, dword [edx + 8]
+        cmp ebx, dword [eax + (karena_limit - GVCT_START)]
         ja .fail
 
         ; save updated idx, and return the previous idx + base,
@@ -82,8 +83,14 @@
             jb .skip
 
             .success:
-                mov dword [eax + (karena_entry - GVCT_START)], ebx
+                ; set up entry pointer, and mark kernel arena as being the first
+                ; <size> bytes of that
+                mov [eax + (karena_limit - GVCT_START)], ecx
+                mov ecx, [ebx]
+                mov [eax + (karena_start - GVCT_START)], ecx
+                mov [eax + (karena_entry - GVCT_START)], ebx
                 mov dword [eax + (karena_here - GVCT_START)], 0
+
                 DPUSH 0
                 EPILOGUE
                 ret
@@ -93,6 +100,9 @@
             jmp .loop
 
         .end:
+            ; in case of failure, make sure that all calls to KRESERVE
+            ; will fail
+            mov dword [eax + (karena_limit - GVCT_START)], 0
             DPUSH -1
             EPILOGUE
             ret
@@ -125,5 +135,6 @@
 
 ;@@gvct
     karena_entry dd 0 ; address of memory-map entry containing kernel arena
-    karena_here dd 0 ; offset from start of arena that new allocations start at
-
+    karena_here dd 0 ; allocation cursor relative to karena_start
+    karena_start dd 0 ; address of start of kernel arena
+    karena_limit dd 0 ; length of kernel arena, if an allocation'd move the cursor past this, then it fails
