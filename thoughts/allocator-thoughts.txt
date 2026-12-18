@@ -389,6 +389,10 @@ Time to jot down my thoughts on `a)`.
             Next, construct a balanced binary search tree keyed by start
             address out of the region array.
 
+                To do this, simply find the middle of the array, and make that
+                the root of the tree, repeat recursively for left and right
+                subtrees.
+
             Finally, initialize metadata for each region, and fill global free
             lists with free buddies.
 
@@ -407,16 +411,22 @@ Time to jot down my thoughts on `a)`.
                     - 1 order 1 buddy (2 pages)
                     - 1 order 2 buddy (4 pages)
 
-                Now, with the lists filled, you must initialize the page
-                descriptors for said buddies, loop through the free list set
-                and each free buddy, and do this:
+                During this pass you should loop *backwards* through each
+                region, and always take the *largest* order you can get to
+                form a buddy without going out of bounds or touching the page
+                descriptor memory, and then drop the order number on each
+                iteration. Also take this opportunity to initialize the
+                region_idx field for each buddy.
 
-                    Set LONELY flag to 1.
-                    Set order:OEX to the index of the current
-                    free list.
-                    Set order_lonely:OEXL to order:OEX
+                Also take this opportunity to initialize the page descriptors
+                correctly:
 
-                    prev and next should already be set due to filling the
-                    free list beforehand.
+                    Set LONELY to 1.
+                    Set order:OEX to the order you decided on.
+                    Set order_lonely:OEXL to the same value.
+                    Set region_idx to the region you're looping over.
+
+                    prev and next should already be set from the free list
+                    insertion you're doing.
 
             Now the allocator should be initialized.
