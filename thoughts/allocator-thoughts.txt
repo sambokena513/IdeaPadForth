@@ -310,3 +310,113 @@ Time to jot down my thoughts on `a)`.
     nonsensical region values relative to each other, and checking this is
     pretty cheap compared to trying to calculate and compare anything more
     significant; it's just 1 `cmp` instruction).
+
+    ADDENDUM 7:
+
+    Overall architecture and algorithm summary:
+
+        Global State:
+
+            free_list_set -- pointer to start of 20-entry array of free lists
+            region_list_len -- number of valid regions in region_list
+            region_list -- pointer to start of N-entry array of buddy regions
+            region_tree -- pointer to top of binary tree storing pointers to
+            regions inside region_list
+
+        Region-Local State:
+
+            start_pfn -- first page frame number managed by this region
+            page_count -- how many pages are managed by this region
+            descriptors -- pointer to start of [page_count]-length array of
+            page descriptors
+
+        Struct Layouts:
+
+            Region:
+
+                struct {
+                    uint32 start_pfn;
+                    uint32 page_count;
+                    uint32 descriptors;
+                }
+
+            RegionTreeNode:
+
+                struct {
+                    uint32 left;
+                    uint32 right;
+                    uint32 region;
+                }
+
+            PageDesc:
+
+                bitfield {
+                    uint32 [
+                        flags:8;
+                        order_lonely:4;
+                        prev:20;
+                    ] data_low;
+
+                    uint32 [
+                        region_idx:8;
+                        order:4;
+                        next:20;
+                    ] data_high;
+                }
+
+        Algorithms - Initialization:
+
+            First, scan through memory map and find e820 entries of type 1.
+
+                If the entry is the kernel arena entry, treat its start as 64KB
+                higher, and its length as 64KB shorter. (no need for length check
+                after this op since KARENA_INIT already handled that)
+
+                Round up their starts and round down their ends to 4KB boundaries.
+                (don't modify the memory map, maintain local copies of each entry
+                as you work on it)
+
+                If page count below 2, skip this entry.
+
+                Allocate memory from the kernel arena to store region,
+                initialize said region with start_pfn = e820->start_addr/4096,
+                page_count = e820->length/4096, and descriptors = -1 (placeholder).
+
+                Increment region_list_len whenever this point is reached.
+
+                Repeat for next entry until we have handled the whole memory map.
+
+            Next, construct a balanced binary search tree keyed by start
+            address out of the region array.
+
+            Finally, initialize metadata for each region, and fill global free
+            lists with free buddies.
+
+                Metadata is cut out of the start of each managed region,
+                therefore, it is treated as a permanent allocation there, and
+                when initializing, the first page descriptor of the region
+                must be marked as allocated, with an order that gives enough
+                space for all the descriptors (round up when in doubt).
+
+                For filling free lists, remember that buddies are always
+                powers of two, if you have say, 7 pages free (due to an 8-page
+                region with 1 page for metadata, the minimum), the correct
+                contribution to the free list should be:
+
+                    - 1 order 0 buddy (1 page)
+                    - 1 order 1 buddy (2 pages)
+                    - 1 order 2 buddy (4 pages)
+
+                Now, with the lists filled, you must initialize the page
+                descriptors for said buddies, loop through the free list set
+                and each free buddy, and do this:
+
+                    Set LONELY flag to 1.
+                    Set order:OEX to the index of the current
+                    free list.
+                    Set order_lonely:OEXL to order:OEX
+
+                    prev and next should already be set due to filling the
+                    free list beforehand.
+
+            Now the allocator should be initialized.
