@@ -397,10 +397,11 @@ Time to jot down my thoughts on `a)`.
             lists with free buddies.
 
                 Metadata is cut out of the start of each managed region,
-                therefore, it is treated as a permanent allocation there, and
-                when initializing, the first page descriptor of the region
-                must be marked as allocated, with an order that gives enough
-                space for all the descriptors (round up when in doubt).
+                therefore, it is treated as a series of permanent 1-page
+                allocations there, which we ensure are contiguous and start at
+                the start of the managed region. For instance, to manage 1500
+                pages we would reserve the first three for metadata (to store
+                512 descriptors, another 512, and the last 476).
 
                 For filling free lists, remember that buddies are always
                 powers of two, if you have say, 7 pages free (due to an 8-page

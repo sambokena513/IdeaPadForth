@@ -104,26 +104,12 @@ Language design:
 
                 // edge cases:
                 // - 255 in either *count* field marks the number of args as *unknown*
-                // - 255 as an *identifier* marks that argument as being
-                // variadic, and depending on the value of the next one
-                // For instance, this describes a C-style printf(char* str, ...)
-                //     03 ff 01 00 00
-                // Or human-readable:
-                //     ( va_arg v1 v0 -- )
-                // Now, this does have limitations; unlike the more basic
-                // stack effects this cannot be inferred, meaning you have to
-                // specify manually during compilation, and it cannot
-                // represent every possible kind of variadic function, for
-                // instance the function "push N zeroes" with the effect ( n -- n... )
-                // cannot exist, the closest'd be ( n -- ... n ),
-                // and a function cannot have more than one variadic effect,
-                // so you can't have a function that both does a variadic pop
-                // and a variadic push, but it works well enough for most
-                // functions, and accomplishes the goal of letting the
-                // compiler understand things like printf() well enough to not
-                // lose all optimization, we also keep the general-purpose
-                // escape hatch of ff ff for a function with completely
-                // unknown effects
+                // No special case for variadic functions; reasoning: any
+                // variadic function can be rewritten as a function either
+                // taking, or returning (or both) an array / linked list.
+                // And trying to make "true" variadic functions possible
+                // in our ABI would make the calling convention we have
+                // regarding local variables nearly impossible to uphold.
 
                 uint8 pop_count;
                 uint8[pop_count] popped;
