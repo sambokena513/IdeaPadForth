@@ -1,0 +1,358 @@
+OS Architecture (so far, this section is subject to change):
+
+    Execution:
+
+        The system is essentially an embedded-style superloop at the moment, there
+        are hardcoded "tasks" in a bitmap which can have pending work or be suspended, tasks
+        and ISRs can set these bits, and the superloop checks the bits to invoke the
+        corresponding function. The bitmap is represented as a 32-bit machine
+        integer, if the integer is 0 we know there is no work, and can halt the CPU.
+
+    Subsystems:
+
+        Interrupts - We currently use the 8259 PIC to handle interrupts, on
+        top of the normal IDT to maintain our expected late-binding Forth
+        semantics we have an "IDeT" or Interrupt Descriptor Extension Table,
+        this maps interrupt vectors to word descriptors letting us invoke the
+        right handler even if is is redefined.
+
+        Memory management - At the moment you cannot free memory, we have a
+        small kernel arena (64KB) initialized once at bootup that drivers can allocate
+        from on initialization for their data structures, such as various ring
+        buffers. The planned physical memory manager is a free stack of pages
+        + a buddy allocator, and perhaps a slower specialized allocator for getting
+        memory suitable for ISA device drivers.
+
+        Drivers - Currently drivers are not dynamically loaded and neither are
+        devices dynamically discovered, we simply have
+        a few tasks in our bitmap for background stuff, we have a PS/2 keyboard, VGA
+        text console and very basic terminal driver, these are in the process of being
+        reworked to provide a cleaner interface that doesn't depend on the specific
+        console implementation.
+
+        Planned architecture for the input and display subsystem:
+
+            Layer 0 - Drivers: the keyboard and mouse drivers generate input events
+                and send them to a configured primary input receiver, also known as the "input
+                router"
+
+            Layer 1 - IO Router: the IO Router manages both window compositing, as
+                well as which application is "focused", and which virtual screen is
+                visible. It handles the alt+<number> shortcut for switching virtual
+                terminals, and the super+<number> shortcut for switching viewports.
+
+                Application-facing API:
+
+                    display_viewport(uint8 viewport_id)
+                        - display a viewport, clears `displayed` flag for all
+                          returns 0 on success, 1 on failure due to invalid
+                          viewport, and 2 on failure due to display backend
+
+                    focus_terminal(uint8 term_id)
+                        - display a terminal/console-backed application,
+                          and make input events be redirected to it
+                          returns 0 on success, 1 on failure due to invalid
+                          terminal, 2 on failure due to internal display errors
+
+                    flush_dirty(uint32 console)
+                        - flush and display all the dirty logical cells that are currently
+                          mapped and displayed for a particular console
+
+                    map_cell(uint32 console, uint16 x, uint16 y, uint16 phys)
+                        - map a console's logical cell to a specific physical
+                          cell, returns 0 on success, or 1 if the logical cell
+                          coordinates are invalid for that console, returns 2
+                          if something else is already mapped to that physical
+                          cell, and returns 3 if the physical cell is invalid
+                          (such as for framebuffer display backends,
+                          if the framebuffer does not exist)
+
+                    unmap_cell(uint16 phys)
+                        - remove a cell mapping, and make the
+                          logical cell that was previously mapped now not be
+                          displayed, and have an invalid phys_cell field,
+                          returns 0 on success and 1 if the cell was already
+                          unmapped
+
+                    display_cell(uint16 phys)
+                        - take a physical cell, and display the contents of
+                          the logical cell mapped to it, returns 0 on success,
+                          1 on no logical cell, and 2 for nonexistent physical
+                          cell
+
+                    Note on implementation, this interface is generally
+                    designed around the fact that we already have a concept of
+                    a "physical" character cell array, such as provided by VGA
+                    text mode, *however* this does not mean it fully relies on
+                    VGA text mode, a compliant implementation using a
+                    framebuffer console or some other graphics backend is not
+                    required to immediately make cells that are "displayed" or
+                    "flushed" visible, just allow them to *become* visible
+                    once the graphics driver finishes working on it, for
+                    instance you could re-draw the screen 20, 30, or 60 times
+                    per second, and batch display_cell() and flush_dirty()
+                    calls that happen in the same display cycle.
+
+            Layer 2 - Consoles: A virtual console presents a clean logical character-cell
+                rendering interface for terminals or other applications to use for
+                displaying things, consoles are implemented by keeping track of a few
+                important pieces of state inside an array of x * y length, this array
+                contains character cell descriptor structs of the format:
+
+                    - bit 31 - dirty flag, aka "do this cell's buffer's
+                      contents match the display memory?"
+                    - bit 30 - is this cell displayed at the moment?
+                    - bits 29..16 - a 14-bit index identifying the physical
+                      character cell this logical one corresponds to
+                    - bits 15..0  - current glyph and attribute byte of character cell
+
+                Additionally, a console also needs to provide this struct for
+                the compositor to be able to interact with it:
+
+                    struct {
+                        uint32 cell_buf;
+                        uint16 line_count;
+                        uint16 line_length
+                    }
+
+                When a rendering operation is performed, the console must
+                check the compositor-managed `displayed` bit in the character
+                cell descriptor, if it is set, it may write to VGA memory,
+                else it must set the `dirty` flag for any cells it writes to,
+                and keep all writes to the internal cache instead of touching
+                the actual text buffer.
+
+                Application-facing API:
+
+                    console_render_glyph(uint32 console, uint32 x_y, uint16 glyph_attr)
+                        - render a glyph + attributes at coordinates, the top
+                          16 bits of <x_y> are the y coordinate, and the
+                          bottom is the x coordinate
+
+                          <glyph_attr>'s bottom 8 bits are the glyph, and top
+                          8 bits are VGA attributes, even if the console is
+                          not a VGA console, it must accept VGA-style attribute bytes
+                          returns 0 on success, 1 on invalid coordinates, and
+                          2 on display error
+
+                    console_query_size(uint32 console)
+                        - obtain the range of valid x and y coordinates for a given
+                          console.
+
+                    console_cls(uint32 console)
+                        - clear the screen, equivalent to calling render_glyph() on
+                          on every character cell with ASCII 32 as the glyph,
+                          but can be more performant depending on
+                          implementation. Same as render_glyph(), returns error code.
+
+
+            Layer 3 - Terminals: virtual terminals are backed by consoles, and provide
+                a familiar command-line-like interface for most applications, of
+                course an application can also directly mark *itself* as being the "terminal"
+                and then simply choose not to implement terminal functionality, but instead
+                directly manage its console (such as graphical text-mode applications that
+                want to make use of the mouse and widgets)
+
+                Application-facing API:
+
+                    term_putc(uint8 character)
+                        - print a character to the screen, only ASCII
+                          characters are required to be supported
+
+                    term_puts(uint32 length, uint32 buf)
+                        - print a string to the screen
+
+                    term_getc()
+                        - get a character from terminal input, returning a 32-bit
+                          value, if no characters are available, this is -1,
+                          otherwise only the bottom 8 bits are significant,
+                          and correspond to a Code Page 437 character.
+
+                    term_gets(uint32 length, uint32 buf)
+                        - get a string from terminal input, returning a 32-bit
+                          value, if this is -1, it means no input is currently available,
+                          if it is 0, it means there is no more input (such as
+                          reaching the end of a file), otherwise, it is the
+                          count of characters read into the buffer, this may
+                          never be higher than <length>.
+
+                    term_scroll(uint8 direction)
+                        - Scroll one line upwards or downwards, depending on terminal
+                          implementation may or may not re-display text that
+                          previously scrolled off the screen, direction should be 0
+                          for scrolling upwards, or -1 for scrolling downwards.
+                          If the terminal does not implement scrollback, or the user
+                          scrolled too far and the text is no longer in memory, fill
+                          the removed line with ASCII 32 characters.
+
+                    term_reset()
+                        - reset cursor position, attributes, clear the screen,
+                          and clear buffers
+
+                    term_get_attr()
+                        - returns a 32-bit bitmap where each bit corresponds to
+                          whether one setting is enabled or disabled.
+                          current settings are bit 0 = XLATE, bit 1 = ECHO,
+                          and bit 2 = RAW. Additionally, the latter 16 bit half of the
+                          attributes is not a bitmap, but rather contains the colors
+                          (represented as VGA attribute bytes) for normal and
+                          highlighted text respectively.
+
+                    term_set_attr(uint32 attr)
+                        - write an attribute bitmap back to the terminal
+
+                    term_set_term(uint32 terminal)
+                        - set which terminal the above operations should operate on,
+                          as all of them implicitly operate on the idea of a "current
+                          terminal", this operation however is not itself part *of*
+                          the terminal, but rather global (for a
+                          single-tasking system) or per-task (for a
+                          multitasking system) state.
+
+                    XLATE - When this setting is enabled, nonprintable characters
+                            in putc and puts will be translated into longer sequences
+                            to provide expected behaviour. For instance, \b becomes
+                            \b, space, \b. And \n becomes \r\n, this also affects
+                            echoed characters from the keyboard.
+
+                    ECHO - When this setting is enabled, characters received from the
+                           keyboard are printed before making them available to the
+                           application, when it is disabled, typing produces no
+                           visible output automatically.
+
+                    RAW - When this setting is enabled, all characters go directly to
+                          the application immediately, and control characters coming
+                          from the keyboard are not processed (such as DEL), when it
+                          is *disabled*, then characters are buffered into a line sepa
+                          rately from the application-visible input buffer, and
+                          certain keys producing control characters (such as backspace
+                          producing DEL) are interpreted by the terminal emulator for
+                          line and screen editing instead of being sent to the
+                          application.
+
+                    Note that all of these functions are called indirectly through a
+                    terminal struct, this struct must contain *at least* these fields
+                    and in this order:
+
+                        struct {
+                            xt putc;
+                            xt getc;
+                            xt puts;
+                            xt gets;
+                            xt scroll;
+                            xt reset;
+                            xt get_attr;
+                            xt set_attr;
+                        }
+
+                    However each implementation is free to add its own extra fields
+                    for internal state.
+
+        Planned driver architecture:
+
+                The driver subsystem is split into three parts: devices,
+                drivers, and interfaces.
+
+                A driver is attached to N devices, providing N interfaces, and
+                depending on N interfaces, an interface is a struct of
+                execution tokens allowing you to communicate with a device
+                (such as reading or writing blocks of a block device).
+
+                A device is simply a 64-bit identifier unique to it formatted
+                like:
+
+                    // idx is a monotonically-increasing bus-specific index,
+                    // meaning until reboot it produces an actually stable
+                    // identity, to find more info about a device from its id,
+                    // you can ask the relevant bus driver for info on a
+                    // device at an index
+                    [bus-id][idx]
+
+                An interface is a struct of this format:
+
+                    struct {
+                        // type is an enum representing the overall category
+                        // of interface, for instance IFACE_BLK, or IFACE_CONSOLE
+                        uint16 type;
+
+                        // this is simply a copy of the device id that was
+                        // attached to a driver producing this interface
+                        uint32 bus-id;
+                        uint32 idx;
+
+                        // the callbacks that let you communicate with the
+                        // device this interface represents
+                        uint32 callback_count;
+                        xt[] callbacks;
+                    }
+
+                This is the driver struct:
+
+                    struct {
+                        // enum of the driver state, values are:
+                        //  OFF -- initial value, as well as value after call to end()
+                        //  WAITING_DEPENDENCY -- waiting for a dependency with a timeout (configurable in the driver command line)
+                        //  MISSING_DEPENDENCY -- failed due to missing dependency
+                        //  INIT -- initializing internal state, cannot attach devices yet
+                        //  READY -- initialized, no devices are attached yet
+                        //  RUNNING -- initialized, and devices are attached
+                        //  FAILED -- failed during initialization
+                        uint32 state;
+
+                        // ask a driver if a device is recognized by it,
+                        // does not require the driver to be running
+                        xt probe ( device-id -- bool )
+
+                        // start or kill the driver, this handles
+                        // initialization and cleanup of global,
+                        // device-independent state, optionally,
+                        // for lower memory usage these functions can also
+                        // load code from disk for instance to avoid unused
+                        // drivers being in memory
+                        xt start; ( -- )
+                        xt end; ( -- )
+
+                        // attach or detach a device from a driver,
+                        // internally these functions will, based on the bus
+                        // the device comes from, find it again on said bus,
+                        // then find out relevant information from that, and
+                        // start driving it
+                        xt attach; ( device-id -- err )
+                        xt detach; ( device-id -- err )
+
+                        // driver command line, think of it as similar to
+                        // Linux's kernel command line, this exists to solve
+                        // the issue of how to pass arguments to something
+                        // when the start function has to take no arguments,
+                        // thus the driver's command line is effectively an
+                        // implicit argument
+                        uint32 cfg_len;
+                        char[] cfg;
+                    }
+
+                Upon detecting a device, the system will go through a global
+                driver table, and ask each driver if this device ID is
+                recognized by it, if no driver claims it, then we move on to
+                the next device and consider this one unsupported. If it is
+                claimed, then the appropriate driver is started, and
+                subsequently the device is *attached* to it, if the driver is
+                already running, then the device is simply attached to it.
+
+                This is a relatively simple framework that allows for
+                concurrently starting drivers, and basic device management,
+                while not overcomplicating anything with dependency resolution
+                or a full service manager. To summarize, everything revolves
+                around 2 tables, a global table of installed drivers, and a
+                global table of interfaces.
+
+                A lot of operations here for searching through these tables
+                are O(N), but that doesn't matter since you don't exactly plug
+                in new devices in a hot loop. Additionally, the simplicity of
+                this gives drivers a lot of freedom in how they want to work
+                internally, for instance a disk driver needs to always be
+                loaded into memory, so it can be in the kernel image and its
+                start() function only initialized the existing driver, but
+                another driver might choose to instead depend on a disk
+                driver, and thus only have its start() and end() functions
+                permanently in memory, with the rest being loaded or unloaded
+                dynamically.

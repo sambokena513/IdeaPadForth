@@ -153,16 +153,38 @@
 %define TRUE -1
 %define FALSE 0
 
-; function prologues and epilogues, remember that esp is not allowed to be used
-; for preserving arbitrary values, only PROLOGUE and FCALL can write to it, and
-; only EPILOGUE and ret can read from it!
+; function prologues and epilogues, these first ones are the general-purpose ones
+; for a function that does not use locals but does modify edx
+; after that we have variants for local storage
 
+; general-purpose function prologue and epilogue for if you modify edx but do not use any locals
 %macro PROLOGUE 0
     push edx
+    push esp
+    add dword [esp], 4
 %endmacro
 
 %macro EPILOGUE 0
-    pop edx
+    pop esp
+    mov edx, [esp - 4]
+%endmacro
+
+; prologue and epilogue for if you do not touch edx
+%macro PROLOGUE_NOEDX 0
+    push esp
+%endmacro
+
+%macro EPILOGUE_NOEDX 0
+    pop esp
+%endmacro
+
+; prologue and epilogue for if you have locals *and* modify edx
+%macro PROLOGUE_LOCALS 1
+    %fatal Not Implemented!
+%endmacro
+
+%macro EPILOGUE_LOCALS 1
+    %fatal Not Implemented!
 %endmacro
 
 ; push a value to the data stack
