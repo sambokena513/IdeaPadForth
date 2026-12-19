@@ -78,6 +78,9 @@ START_SECTION IMPL_TABLE
         add ebx, 16 * 1024
         mov [eax + (isr_return_stack - GVCT_START)], ebx
 
+        ; initialize buddy allocator
+        FCALL BUDDY_INIT
+
         ; turn off VGA text hardware cursor
         mov dx, 0x3d4
         mov al, 0xa

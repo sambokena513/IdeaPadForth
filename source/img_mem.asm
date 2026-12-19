@@ -122,29 +122,45 @@
         ret
     END_IMPL
 
-    ; ( -- 0 | -1 )
-    ; initialize the buddy allocator,
-    ; returns -1 on failure and 0 on success,
-    ; note that this is not transactional, a failure may have allocated kernel arena memory,
-    ; and should be treated as a fatal kernel error
+    ; ( -- )
+    ; initialize the buddy allocator, takes no arguments and has no return value
+    ; - on success; returns
+    ; - on failure; calls OOPS
     IMPL_PRIM BUDDY_INIT, 1, 0, 1, 0
         PROLOGUE
         ; todo
 
-        ; first, do a pass over the memory map and collect all usable entries into
-        ; buddy region array
-
-            ; for each e820 entry of type 1:
-                ; if it is the kernel arena entry, treat the start as 64KB higher and length as 64KB shorter
-                ; round up the start to a 4KB boundary, and round down the end to a 4KB boundary
-                ; if the rounded entry describes 0 pages or only 1 page, skip it
-                ; construct a buddy region from the modified entry, and add it to the region array
+        FCALL __BUDDY_INIT_REGIONS
 
         ; second, make balanced binary tree of buddy regions
 
         ; third, make free list set (initialized based on actual largest possible buddy)
 
         ; finally, initialize all page descriptors and fill free lists
+        EPILOGUE
+        ret
+    END_IMPL
+
+    IMPL_PRIM __BUDDY_INIT_REGIONS, 1, 0, 0
+        PROLOGUE
+        add ebp, 4*4 ; 4 locals
+        mov edx, ebp
+        DPUSH 0 ; make sure no locals are cached in the TOS
+
+        ; do a pass over the memory map and collect all usable entries into regions
+        ; region struct:
+        ;  dd start_pfn
+        ;  dd page_count
+        ;  dd descriptors_ptr
+
+        ; for each e820 entry of type 1:
+            ; if it is the kernel arena entry, treat the start as 64KB higher and length as 64KB shorter
+            ; round up the start to a 4KB boundary, and round down the end to a 4KB boundary
+            ; if the rounded entry describes 0 pages or only 1 page, skip it
+            ; construct a buddy region from the modified entry, and add it to the region array
+
+        sub ebp, 4*4
+        DPOP
         EPILOGUE
         ret
     END_IMPL
@@ -192,6 +208,8 @@
 
     ; buddy allocator
     WORD_DESC BUDDY_INIT, 0
+    WORD_DESC __BUDDY_INIT_REGIONS, 0
+
     WORD_DESC BUDDY_ALLOC, 0
     WORD_DESC BUDDY_FREE, 0
 
@@ -200,6 +218,7 @@
     DICT_ENTRY KARENA_INIT, "KARENA_INIT"
     DICT_ENTRY KARENA_REINIT, "KARENA_REINIT"
     DICT_ENTRY BUDDY_INIT, "BUDDY_INIT"
+    DICT_ENTRY __BUDDY_INIT_REGIONS, "__BUDDY_INIT_REGIONS"
     DICT_ENTRY BUDDY_ALLOC, "BUDDY_ALLOC"
     DICT_ENTRY BUDDY_FREE, "BUDDY_FREE"
 
@@ -208,3 +227,5 @@
     karena_here dd 0 ; allocation cursor relative to karena_start
     karena_start dd 0 ; address of start of kernel arena
     karena_limit dd 0 ; length of kernel arena, if an allocation'd move the cursor past this, then it fails
+
+    buddy_failmsg string `Couldn't initialize buddy allocator.\n`
