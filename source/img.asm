@@ -699,3 +699,5 @@ START_SECTION GVCT
 
     HERE_START:
 END_SECTION
+
+%warning Size of kernel image is %eval($ - $$) bytes

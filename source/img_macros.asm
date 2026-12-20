@@ -178,13 +178,17 @@
     pop esp
 %endmacro
 
-; prologue and epilogue for if you have locals *and* modify edx
-%macro PROLOGUE_LOCALS 1
-    %fatal Not Implemented!
-%endmacro
+; prologue for if you use have locals, sets edx to the start of the local frame,
+; for accessing locals use [edx + 4*local_idx], for instance to get the first local local,
+; use [edx], or for the second one, [edx + 4]
 
-%macro EPILOGUE_LOCALS 1
-    %fatal Not Implemented!
+; this should be paired with the regular EPILOGUE macro, not the EPILOGUE_NOEDX variant
+%macro PROLOGUE_LOCALS 1
+    sub esp, 4*%1
+    push edx
+    lea edx, [esp + 4]
+    push esp
+    add dword [esp], 4 + 4*%1
 %endmacro
 
 ; push a value to the data stack
