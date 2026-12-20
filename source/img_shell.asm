@@ -274,11 +274,10 @@
     ; attempt to resolve a string to an xt (index and generation), returns -1 and -1 if
     ; the word is not found
     IMPL_PRIM FIND, 1, 2, 1, 0, 2, 3, 2
-        ; set up stack frame, no need to adjust ebp since our locals
-        ; are just the arguments
-        PROLOGUE
-        mov edx, ebp
-        DPUSH 0 ; due to cached TOS to have predictable local addressing we need to make sure TOS can never be one of said locals
+        ; set up stack frame, locals are just the args
+        PROLOGUE_LOCALS 2
+        DPOPR dword [edx]
+        DPOPR dword [edx + 4]
 
         ; loop over dictionary
         mov eax, [0x7c20]
@@ -303,7 +302,7 @@
                 test esi, esi
                 jz .success
 
-                mov ecx, [edx - 4]
+                mov ecx, [edx + 4]
                 mov eax, [ebp - 4]
                 movzx ecx, byte [ecx + ebx]
                 movzx eax, byte [eax + ebx]
@@ -325,8 +324,6 @@
 
         ; word not found
         .fail:
-        sub ebp, 2*4
-        DPOP
         DPUSH -1
         DPUSH -1
         EPILOGUE
@@ -338,8 +335,6 @@
         DPOP
         DPOPR eax
 
-        sub ebp, 2*4
-        DPOP
         DPUSH [eax + 8]
         DPUSH [eax + 4]
         EPILOGUE
