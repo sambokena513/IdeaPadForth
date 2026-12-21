@@ -431,3 +431,47 @@ Time to jot down my thoughts on `a)`.
                     insertion you're doing.
 
             Now the allocator should be initialized.
+
+    ADDENDUM 8:
+    For finding buddies through XOR, we should actually XOR with the PFN
+    relative to the start of the region, not the absolute PFN. This solves an
+    alignment issue we'd've had.
+
+    Also, we should allocate some page descriptors, especially for smaller
+    e820 entries, in the kernel arena.
+
+    As I said in a previous version of this document, we should still not
+    allocate all of them there, since that's not really the purpose of the kernel
+    arena, and it'd take up too much space too, but if you boot with say, no
+    extended memory, then what you get is a single 640KB entry, which in
+    practice after the bootloader's reservations and the kernel arena becomes
+    closer to 400KB. At that point cutting out yet another 4KB for just a few
+    page descriptors becomes quite wasteful. And similarly, if you have a
+    1-page entry for instance then it would actually be completely useless as
+    the entire entry'd be used up to describe itself were we to try to allocate
+    metadata the "normal" way. (however we should probably still cap this to
+    some absolute limit, like only 16KB of the kernel arena at most being used for
+    page descriptors)
+
+    This feature however does not need to be supported by the allocator
+    immediately, we can always tweak the initialization later.
+
+    Finally, to cap off this addendum, I want to mention that the buddy
+    regions should *not* contain their metadata as those permanent allocations
+    as I said in ADDENDUM 7.
+
+    This'd make the relative PFNs I mentioned more problematic and reintroduce
+    our alignment issue, as well as forcing the metadata allocation into that
+    one algorithm that I just said I don't want to fully rely on.
+
+    Instead, we should simply calculate the amount we want to cut out first
+    (if any), and then actually initialize the region with the start PFN and
+    length such that it covers only the allocatable area.
+
+    As for the calculation of how many page descriptors are required, I won't
+    complicate this just because the cut-out number increasing technically
+    decreases the amount of pages that are managed, and thus possibly
+    decreases the cut-out number. Nope, for regions that we cut out the start
+    of for metadata we'll just use ceil((pages*8)/4096) for the area to cut
+    out, and for the descriptors that are put in the arena we can directly
+    just allocate pages*8 bytes with KRESERVE.
