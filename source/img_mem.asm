@@ -19,7 +19,6 @@
         DPOPR ebx ; amount to alloc
 
         mov eax, [0x7c20]
-        mov edx, [eax + (karena_entry - GVCT_START)] ; e820 entry
         mov ecx, [eax + (karena_here - GVCT_START)] ; arena allocation index
 
         ; if length + index overflows; fail,
@@ -32,7 +31,7 @@
         ; save updated idx, and return the previous idx + base,
         ; if the address overflows, abort and fail
         .success:
-        add ecx, [edx]
+        add ecx, [eax + (karena_start - GVCT_START)]
         jc .fail
         mov [eax + (karena_here - GVCT_START)], ebx
 
@@ -124,9 +123,7 @@
 
     ; ( -- )
     ; initialize the buddy allocator, takes no arguments and has no return value
-    ; - on success; returns
-    ; - on failure; calls OOPS
-    IMPL_PRIM BUDDY_INIT, 1, 0, 1, 0
+    IMPL_PRIM BUDDY_INIT, 1, 0, 0
         PROLOGUE
         ; todo
 
@@ -141,8 +138,14 @@
         ret
     END_IMPL
 
+    ; initialize buddy region array from e820 memory map
     IMPL_PRIM __BUDDY_INIT_REGIONS, 1, 0, 0
         PROLOGUE_LOCALS 4
+
+        ; initialize region count to 0
+        mov eax, [0x7c20]
+        mov dword [eax + (buddy_region_count - GVCT_START)], 0
+        mov [edx + 4], eax
 
         ; loop over e820 map
         mov eax, [0x7c00] ; start of smap
@@ -197,21 +200,38 @@
             cmp dword [edx + 12], 0
             je .skip
 
+            ; make buddy region
             .success:
-            ; make buddy region, placeholder, currently just prints the start and end
             mov [edx], eax
-            DPUSH 10
-            DPUSH 'h'
-            DPUSH dword [edx + 12]
-            DPUSH ':'
-            DPUSH 'h'
-            DPUSH dword [edx + 8]
-            FCALL PUTH
-            FCALL PUTC
-            FCALL PUTC
-            FCALL PUTH
-            FCALL PUTC
-            FCALL PUTC
+            mov eax, [edx + 4]
+            mov ebx, [eax + (buddy_region_count - GVCT_START)]
+            test ebx, ebx
+            jnz .not_first
+            ; set region_arr
+            mov ecx, [eax + (karena_here - GVCT_START)]
+            add ecx, [eax + (karena_start - GVCT_START)]
+            mov [eax + (buddy_region_arr - GVCT_START)], ecx
+            .not_first:
+            ; start_pfn = start_addr/4096
+            ; page_count = length/4096
+            ; descriptors = NULL
+
+            ; if we don't get the memory, abort
+            DPUSH 12
+            FCALL KRESERVE
+            DPOPR eax
+            test eax, eax
+            jz .end
+            mov ebx, [edx + 4]
+            inc dword [ebx + (buddy_region_count - GVCT_START)]
+            mov ebx, [edx + 8]
+            shr ebx, 12
+            mov [eax], ebx
+            mov ecx, [edx + 12]
+            shr ecx, 12
+            mov [eax + 4], ecx
+            mov dword [eax + 8], NULL
+
             mov eax, [edx]
 
             .skip:
@@ -255,7 +275,7 @@
 
     ; ( addr -- )
     ; release memory at physical address <addr> from the buddy allocator
-    IMPL_PRIM BUDDY_FREE, 1, 1, 0
+    IMPL_PRIM BUDDY_FREE, 1, 1, 0, 0
         PROLOGUE
         ; todo
 
@@ -267,6 +287,55 @@
         ; or the descriptor's lonely bit is set and the order_lonely field is equal to order
 
         ; finally, add the descriptor into the free list of its order
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( -- )
+    ; print out buddy region array
+    IMPL_PRIM BUDDY_MDUMP, 1, 0, 0
+        PROLOGUE
+        mov edx, [0x7c20]
+        mov ecx, [edx + (buddy_region_count - GVCT_START)]
+        mov edx, [edx + (buddy_region_arr - GVCT_START)]
+
+        .loop:
+            test ecx, ecx
+            jz .end
+
+            DPUSH ecx
+            mov ecx, [0x7c20]
+
+            DPUSH 10
+            DPUSH 'h'
+            DPUSH dword [edx + 8]
+            DPUSH 10
+            DPUSH 'h'
+            DPUSH dword [edx + 4]
+            DPUSH 10
+            DPUSH 'h'
+            DPUSH dword [edx]
+            lea ebx, [ecx + (region_msg - GVCT_START) + 4]
+            DPUSH ebx
+            DPUSH dword [ecx + (region_msg - GVCT_START)]
+
+            FCALL PUTS
+            FCALL PUTH
+            FCALL PUTC
+            FCALL PUTC
+            FCALL PUTH
+            FCALL PUTC
+            FCALL PUTC
+            FCALL PUTH
+            FCALL PUTC
+            FCALL PUTC
+
+            DPOPR ecx
+
+            dec ecx
+            add edx, 12
+            jmp .loop
+        .end:
         EPILOGUE
         ret
     END_IMPL
@@ -284,6 +353,8 @@
     WORD_DESC BUDDY_ALLOC, 0
     WORD_DESC BUDDY_FREE, 0
 
+    WORD_DESC BUDDY_MDUMP, 0
+
 ;@@dict
     DICT_ENTRY KRESERVE, "KRESERVE"
     DICT_ENTRY KARENA_INIT, "KARENA_INIT"
@@ -292,11 +363,18 @@
     DICT_ENTRY __BUDDY_INIT_REGIONS, "__BUDDY_INIT_REGIONS"
     DICT_ENTRY BUDDY_ALLOC, "BUDDY_ALLOC"
     DICT_ENTRY BUDDY_FREE, "BUDDY_FREE"
+    DICT_ENTRY BUDDY_MDUMP, "BUDDY_MDUMP"
 
 ;@@gvct
-    karena_entry dd 0 ; address of memory-map entry containing kernel arena
+    ; kernel arena
+    karena_entry dd NULL ; address of memory-map entry containing kernel arena
     karena_here dd 0 ; allocation cursor relative to karena_start
     karena_start dd 0 ; address of start of kernel arena
     karena_limit dd 0 ; length of kernel arena, if an allocation'd move the cursor past this, then it fails
 
-    buddy_failmsg string `Couldn't initialize buddy allocator.\n`
+    ; buddy allocator
+    region_msg string `---REGION---\n`
+
+    buddy_region_arr dd NULL
+    buddy_region_tree dd NULL
+    buddy_region_count dd 0

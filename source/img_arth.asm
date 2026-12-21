@@ -13,23 +13,23 @@
 ;@@impl
     ; ( v0 -- v0 v0 )
     IMPL_PRIM DUP, 1, 1, 0, 2, 0, 0
-        PROLOGUE
+        PROLOGUE_NOEDX
         DDUP
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v1 v0 -- v0 v1 )
     IMPL_PRIM SWAP, 1, 2, 1, 0, 2, 0, 1
-        PROLOGUE
+        PROLOGUE_NOEDX
         DSWAP
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v2 v1 v0 -- v1 v0 v2 )
     IMPL_PRIM ROT, 1, 3, 2, 1, 0, 3, 1, 0, 2
-        PROLOGUE
+        PROLOGUE_NOEDX
         mov eax, esi
         mov ebx, [ebp - 4]
         mov ecx, [ebp - 8]
@@ -37,13 +37,13 @@
         mov esi, ecx
         mov [ebp - 4], eax
         mov [ebp - 8], ebx
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v2 v1 v0 -- v0 v2 v1 )
     IMPL_PRIM MINUS_ROT, 1, 3, 2, 1, 0, 3, 0, 2, 1
-        PROLOGUE
+        PROLOGUE_NOEDX
         mov eax, esi
         mov ebx, [ebp - 4]
         mov ecx, [ebp - 8]
@@ -51,108 +51,108 @@
         mov esi, ebx
         mov [ebp - 4], ecx
         mov [ebp - 8], eax
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v1 v0 -- v1 v0 v1 )
     IMPL_PRIM OVER, 1, 2, 1, 0, 3, 1, 0, 1
-        PROLOGUE
+        PROLOGUE_NOEDX
         DPUSH dword [ebp - 4]
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v1 v0 -- v0+v1 )
     IMPL_PRIM DADD, 1, 2, 1, 0, 1, 2
-        PROLOGUE
+        PROLOGUE_NOEDX
         add esi, [ebp - 4]
         sub ebp, 4
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v1 v0 -- v0-v1 )
     IMPL_PRIM DSUB, 1, 2, 1, 0, 1, 2
-        PROLOGUE
+        PROLOGUE_NOEDX
         sub esi, [ebp - 4]
         sub ebp, 4
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v1 v0 -- v0*v1 )
     IMPL_PRIM DMUL, 1, 2, 1, 0, 1, 2
-        PROLOGUE
+        PROLOGUE_NOEDX
         imul esi, [ebp - 4]
         sub ebp, 4
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v1 v0 -- v0/v1 )
     IMPL_PRIM DDIV, 1, 2, 1, 0, 1, 2
-        PROLOGUE
+        PROLOGUE_NOEDX
         mov eax, esi
         cdq
         idiv dword [ebp - 4]
         mov esi, eax
         sub ebp, 4
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v0 -- v1 )
     IMPL_PRIM FETCHB, 1, 1, 0, 1, 1
-        PROLOGUE
+        PROLOGUE_NOEDX
         movsxb esi, byte [esi]
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v0 -- v1 )
     IMPL_PRIM FETCHW, 1, 1, 0, 1, 1
-        PROLOGUE
+        PROLOGUE_NOEDX
         movsxw esi, word [esi]
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v0 -- v1 )
     IMPL_PRIM FETCHD, 1, 1, 0, 1, 1
-        PROLOGUE
+        PROLOGUE_NOEDX
         mov esi, dword [esi]
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v1 v0 -- )
     IMPL_PRIM STOREB, 1, 2, 1, 0, 0
-        PROLOGUE
+        PROLOGUE_NOEDX
         DPOPR eax
         DPOPR ebx
         mov byte [eax], bl
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v1 v0 -- )
     IMPL_PRIM STOREW, 1, 2, 1, 0, 0
-        PROLOGUE
+        PROLOGUE_NOEDX
         DPOPR eax
         DPOPR ebx
         mov word [eax], bx
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
     ; ( v1 v0 -- )
     IMPL_PRIM STORED, 1, 2, 1, 0, 0
-        PROLOGUE
+        PROLOGUE_NOEDX
         DPOPR eax
         DPOPR ebx
         mov dword [eax], ebx
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
