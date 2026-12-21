@@ -142,10 +142,83 @@
     END_IMPL
 
     IMPL_PRIM __BUDDY_INIT_REGIONS, 1, 0, 0
-        PROLOGUE
-        add ebp, 4*4 ; 4 locals
-        mov edx, ebp
-        DPUSH 0 ; make sure no locals are cached in the TOS
+        PROLOGUE_LOCALS 4
+
+        ; loop over e820 map
+        mov eax, [0x7c00] ; start of smap
+        .loop:
+            cmp eax, [0x7c04] ; end of smap
+            je .end
+
+            ; must be usable ram
+            cmp dword [eax + 16], 1
+            jne .skip
+
+            ; must be in 4GB address space
+            cmp [eax + 4], 0
+            jne .skip
+            cmp [eax + 12], 0
+            jne .skip
+            mov ebx, [eax]
+            add ebx, [eax + 8]
+            jc .skip
+
+            ; put entry into locals
+            mov ebx, [eax]
+            mov [edx + 8], ebx
+            mov ebx, [eax + 8]
+            mov [edx + 12], ebx
+
+            mov ebx, [0x7c20]
+            cmp eax, [ebx + (karena_entry - GVCT_START)]
+            jne .round
+
+            ; raise start by karena_limit, and drop length by karena_limit,
+            ; no over/underflow checks here since KARENA_INIT already ensures
+            ; the claimed entry is actually long enough
+            mov ebx, [ebx + (karena_limit - GVCT_START)]
+            add [edx + 8], ebx
+            sub [edx + 12], ebx
+
+            ; round start up to 4KB boundary, and round end down to 4KB boundary
+            .round:
+            mov ebx, [edx + 8]
+            add ebx, 4095
+            jc .skip
+            and ebx, -4096
+            mov ecx, ebx
+            sub ecx, [edx + 8] ; length change from aligning
+            sub [edx + 12], ecx
+            jc .skip
+            mov [edx + 8], ebx
+            and dword [edx + 12], -4096
+
+            ; skip if rounding dropped it to 0
+            cmp dword [edx + 12], 0
+            je .skip
+
+            .success:
+            ; make buddy region, placeholder, currently just prints the start and end
+            mov [edx], eax
+            DPUSH 10
+            DPUSH 'h'
+            DPUSH dword [edx + 12]
+            DPUSH ':'
+            DPUSH 'h'
+            DPUSH dword [edx + 8]
+            FCALL PUTH
+            FCALL PUTC
+            FCALL PUTC
+            FCALL PUTH
+            FCALL PUTC
+            FCALL PUTC
+            mov eax, [edx]
+
+            .skip:
+            add eax, 20
+            jmp .loop
+
+        .end:
 
         ; do a pass over the memory map and collect all usable entries into regions
         ; region struct:
@@ -159,8 +232,6 @@
             ; if the rounded entry describes 0 pages or only 1 page, skip it
             ; construct a buddy region from the modified entry, and add it to the region array
 
-        sub ebp, 4*4
-        DPOP
         EPILOGUE
         ret
     END_IMPL
