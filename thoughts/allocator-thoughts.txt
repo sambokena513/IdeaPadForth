@@ -475,3 +475,12 @@ Time to jot down my thoughts on `a)`.
     of for metadata we'll just use ceil((pages*8)/4096) for the area to cut
     out, and for the descriptors that are put in the arena we can directly
     just allocate pages*8 bytes with KRESERVE.
+
+    ADDENDUM 9:
+    I was kinda a dumb-dumb. Turns out I obv. don't need a BST. What was I
+    even thinking?? Like, the array is sorted. That's why the algorithm for
+    making it into a BST is so simple, because it already implicitly *is* one
+    ffs. I can just do binary search over that array of regions. None of that
+    "if it's too high, pick the left node, if it's too low, pick the right
+    node" BS, just "if it's too high, move the index to the left, if it's too
+    low, move the cursor to the right".

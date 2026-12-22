@@ -124,17 +124,10 @@
     ; ( -- )
     ; initialize the buddy allocator, takes no arguments and has no return value
     IMPL_PRIM BUDDY_INIT, 1, 0, 0
-        PROLOGUE
-        ; todo
-
-        FCALL __BUDDY_INIT_REGIONS
-
-        ; second, make balanced binary tree of buddy regions
-
-        ; third, make free list set (initialized based on actual largest possible buddy)
-
-        ; finally, initialize all page descriptors and fill free lists
-        EPILOGUE
+        PROLOGUE_NOEDX
+        FCALL __BUDDY_INIT_REGIONS ; initialize region array
+        FCALL __BUDDY_INIT_PAGES ; initialize free lists and page descriptors
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
@@ -239,18 +232,15 @@
             jmp .loop
 
         .end:
+        EPILOGUE
+        ret
+    END_IMPL
 
-        ; do a pass over the memory map and collect all usable entries into regions
-        ; region struct:
-        ;  dd start_pfn
-        ;  dd page_count
-        ;  dd descriptors_ptr
+    ; initialize free lists and page descriptors
+    IMPL_PRIM __BUDDY_INIT_PAGES, 1, 0, 0
+        PROLOGUE
 
-        ; for each e820 entry of type 1:
-            ; if it is the kernel arena entry, treat the start as 64KB higher and length as 64KB shorter
-            ; round up the start to a 4KB boundary, and round down the end to a 4KB boundary
-            ; if the rounded entry describes 0 pages or only 1 page, skip it
-            ; construct a buddy region from the modified entry, and add it to the region array
+        ; todo
 
         EPILOGUE
         ret
@@ -292,16 +282,16 @@
     END_IMPL
 
     ; ( -- )
-    ; print out buddy region array
+    ; print out buddy region array and freelist set (does not print out entries in free lists, or all page descriptors)
     IMPL_PRIM BUDDY_MDUMP, 1, 0, 0
         PROLOGUE
+
         mov edx, [0x7c20]
         mov ecx, [edx + (buddy_region_count - GVCT_START)]
         mov edx, [edx + (buddy_region_arr - GVCT_START)]
-
-        .loop:
+        .loop_region:
             test ecx, ecx
-            jz .end
+            jz .end_region
 
             DPUSH ecx
             mov ecx, [0x7c20]
@@ -315,9 +305,9 @@
             DPUSH 10
             DPUSH 'h'
             DPUSH dword [edx]
-            lea ebx, [ecx + (region_msg - GVCT_START) + 4]
+            lea ebx, [ecx + (region_header - GVCT_START) + 4]
             DPUSH ebx
-            DPUSH dword [ecx + (region_msg - GVCT_START)]
+            DPUSH dword [ecx + (region_header - GVCT_START)]
 
             FCALL PUTS
             FCALL PUTH
@@ -334,8 +324,36 @@
 
             dec ecx
             add edx, 12
-            jmp .loop
-        .end:
+            jmp .loop_region
+        .end_region:
+
+        mov edx, [0x7c20]
+
+        lea eax, [edx + (freelist_header - GVCT_START) + 4]
+        DPUSH eax
+        DPUSH dword [edx + (freelist_header - GVCT_START)]
+        FCALL PUTS
+
+        lea edx, [edx + (buddy_freelists - GVCT_START)]
+        mov ecx, 20
+        .loop_freelist:
+            test ecx, ecx
+            jz .end_freelist
+
+            DPUSH ecx
+            DPUSH 10
+            DPUSH 'h'
+            DPUSH [edx]
+            FCALL PUTH
+            FCALL PUTC
+            FCALL PUTC
+            DPOPR ecx
+
+            dec ecx
+            add edx, 4
+            jmp .loop_freelist
+        .end_freelist:
+
         EPILOGUE
         ret
     END_IMPL
@@ -349,6 +367,7 @@
     ; buddy allocator
     WORD_DESC BUDDY_INIT, 0
     WORD_DESC __BUDDY_INIT_REGIONS, 0
+    WORD_DESC __BUDDY_INIT_PAGES, 0
 
     WORD_DESC BUDDY_ALLOC, 0
     WORD_DESC BUDDY_FREE, 0
@@ -361,6 +380,7 @@
     DICT_ENTRY KARENA_REINIT, "KARENA_REINIT"
     DICT_ENTRY BUDDY_INIT, "BUDDY_INIT"
     DICT_ENTRY __BUDDY_INIT_REGIONS, "__BUDDY_INIT_REGIONS"
+    DICT_ENTRY __BUDDY_INIT_PAGES, "__BUDDY_INIT_PAGES"
     DICT_ENTRY BUDDY_ALLOC, "BUDDY_ALLOC"
     DICT_ENTRY BUDDY_FREE, "BUDDY_FREE"
     DICT_ENTRY BUDDY_MDUMP, "BUDDY_MDUMP"
@@ -373,8 +393,10 @@
     karena_limit dd 0 ; length of kernel arena, if an allocation'd move the cursor past this, then it fails
 
     ; buddy allocator
-    region_msg string `---REGION---\n`
+    region_header string `---REGION---\n`
+    freelist_header string `--FREELIST--\n`
 
-    buddy_region_arr dd NULL
-    buddy_region_tree dd NULL
-    buddy_region_count dd 0
+    buddy_region_arr dd NULL ; array of buddy allocator regions
+    buddy_region_count dd 0 ; length of buddy_region_arr
+
+    buddy_freelists times 20 dd NULL ; freelist set
