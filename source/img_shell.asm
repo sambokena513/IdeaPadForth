@@ -420,9 +420,115 @@
     END_IMPL
 
     ; given a length and strptr, attempt to parse the string as a supported numeric
-    ; literal (currently just supports signed integers), returns an error code
-    ; (0 for success, -1 for failure), and its value (undefined on error)
+    ; literal, returns an error code (0 for success, -1 for failure), and its value (undefined on error)
     IMPL_PRIM NUMBER, 1, 2, 1, 0, 2, 3, 2
+        PROLOGUE_NOEDX
+
+        FCALL OVER
+        FCALL OVER
+        FCALL NUMBERH
+        test esi, esi
+        jz .hex
+        DPOP
+        DPOP
+
+        FCALL NUMBERI
+        jmp .end
+
+        .hex:
+            ; effectively 2SWAP 2POP
+            mov eax, [ebp - 4]
+            mov ebx, [ebp - 8]
+            mov [ebp - 12], eax
+            mov [ebp - 16], ebx
+            sub ebp, 8
+
+        .end:
+        EPILOGUE_NOEDX
+        ret
+    END_IMPL
+
+    ; NUMBER? for hexadecimal integers
+    IMPL_PRIM NUMBERH, 1, 2, 1, 0, 2, 3, 2
+        PROLOGUE
+
+        cmp esi, 3
+        jb .fail
+        mov eax, [ebp - 4]
+        cmp byte [eax], '0'
+        jne .fail
+        cmp byte [eax + 1], 'x'
+        jne .fail
+
+        ; setup registers
+        mov eax, [ebp - 4]
+        mov dword [ebp - 4], 0
+        mov ebx, esi
+        mov esi, 0
+
+        ; adjust for the 2 characters we already consumed
+        add eax, 2
+        sub ebx, 2
+
+        ; parse hex literal
+        .loop:
+            test ebx, ebx
+            jz .end_loop
+
+            movzx edx, byte [eax]
+
+            .maybe_decimal:
+                cmp dl, '0'
+                jb .fail
+                cmp dl, '9'
+                jbe .decimal
+
+            .maybe_uppercase:
+                cmp dl, 'A'
+                jb .fail
+                cmp dl, 'F'
+                jbe .uppercase
+
+            .maybe_lowercase:
+                cmp dl, 'a'
+                jb .fail
+                cmp dl, 'f'
+                jbe .lowercase
+                jmp .fail
+
+            .decimal:
+                sub dl, '0'
+                jmp .add
+
+            .uppercase:
+                sub dl, ('A' - 10)
+                jmp .add
+
+            .lowercase:
+                sub dl, ('a' - 10)
+                jmp .add
+
+            .add:
+                mov ecx, ebx
+                dec ecx
+                shl ecx, 2
+                shl edx, cl
+                add dword [ebp - 4], edx
+
+            .end_iter:
+            inc eax
+            dec ebx
+            jmp .loop
+
+        .fail:
+        mov esi, -1
+        .end_loop:
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; NUMBER? for signed integers
+    IMPL_PRIM NUMBERI, 1, 2, 1, 0, 2, 3, 2
         PROLOGUE
 
         DPOPR ebx ; length
@@ -500,6 +606,8 @@
     WORD_DESC EXECUTE, 0
     WORD_DESC INTERPRET_WORD, 0
     WORD_DESC NUMBER, 0
+    WORD_DESC NUMBERI, 0
+    WORD_DESC NUMBERH, 0
 
 ;@@dict
     DICT_ENTRY INTERPRET, "INTERPRET"
@@ -510,6 +618,8 @@
     DICT_ENTRY EXECUTE, "EXECUTE"
     DICT_ENTRY INTERPRET_WORD, "INTERPRET_WORD"
     DICT_ENTRY NUMBER, "NUMBER?"
+    DICT_ENTRY NUMBERI, "NUMBER?I"
+    DICT_ENTRY NUMBERH, "NUMBER?H"
 
 ;@@gvct
     executemsg string `Word descriptor generation mismatch.`

@@ -213,8 +213,8 @@
             DPUSH 12
             FCALL KRESERVE
             DPOPR eax
-            test eax, eax
-            jz .end
+            cmp eax, -1
+            je .end
             mov ebx, [edx + 4]
             inc dword [ebx + (buddy_region_count - GVCT_START)]
             mov ebx, [edx + 8]
