@@ -484,3 +484,9 @@ Time to jot down my thoughts on `a)`.
     "if it's too high, pick the left node, if it's too low, pick the right
     node" BS, just "if it's too high, move the index to the left, if it's too
     low, move the cursor to the right".
+
+    ADDENDUM 10:
+    On metadata allocation. Since we need 1 metadata page for every 512
+    managed pages, but that metadata page removes one managed page, the
+    formula for the metadata page count is not ceil(N / 512), but rather
+    ceil(N / 513), implemented as (N + 512) / 513.

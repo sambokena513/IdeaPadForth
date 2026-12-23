@@ -282,7 +282,7 @@
     END_IMPL
 
     ; ( -- )
-    ; print out buddy region array and freelist set (does not print out entries in free lists, or all page descriptors)
+    ; print out buddy region array and freelist set (does not print out entries in free lists, or page descriptors)
     IMPL_PRIM BUDDY_MDUMP, 1, 0, 0
         PROLOGUE
 
@@ -297,27 +297,33 @@
             mov ecx, [0x7c20]
 
             DPUSH 10
-            DPUSH 'h'
             DPUSH dword [edx + 8]
+            DPUSH 'x'
+            DPUSH '0'
             DPUSH 10
-            DPUSH 'h'
             DPUSH dword [edx + 4]
+            DPUSH 'x'
+            DPUSH '0'
             DPUSH 10
-            DPUSH 'h'
             DPUSH dword [edx]
+            DPUSH 'x'
+            DPUSH '0'
             lea ebx, [ecx + (region_header - GVCT_START) + 4]
             DPUSH ebx
             DPUSH dword [ecx + (region_header - GVCT_START)]
 
             FCALL PUTS
-            FCALL PUTH
             FCALL PUTC
             FCALL PUTC
             FCALL PUTH
             FCALL PUTC
             FCALL PUTC
+            FCALL PUTC
             FCALL PUTH
             FCALL PUTC
+            FCALL PUTC
+            FCALL PUTC
+            FCALL PUTH
             FCALL PUTC
 
             DPOPR ecx
@@ -342,10 +348,12 @@
 
             DPUSH ecx
             DPUSH 10
-            DPUSH 'h'
             DPUSH [edx]
-            FCALL PUTH
+            DPUSH 'x'
+            DPUSH '0'
             FCALL PUTC
+            FCALL PUTC
+            FCALL PUTH
             FCALL PUTC
             DPOPR ecx
 
