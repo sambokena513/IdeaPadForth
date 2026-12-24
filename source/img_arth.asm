@@ -102,6 +102,42 @@
         ret
     END_IMPL
 
+    ; ( v1 v0 -- v0%v1 )
+    IMPL_PRIM DMOD, 1, 2, 1, 0, 1, 2
+        PROLOGUE_NOEDX
+        mov eax, esi
+        cdq
+        idiv dword [ebp - 4]
+        mov esi, edx
+        sub ebp, 4
+        EPILOGUE_NOEDX
+        ret
+    END_IMPL
+
+    ; ( v1 v0 -- v0/v1 : unsigned )
+    IMPL_PRIM DDIVU, 1, 2, 1, 0, 1, 2
+        PROLOGUE_NOEDX
+        mov eax, esi
+        xor edx, edx
+        div dword [ebp - 4]
+        mov esi, eax
+        sub ebp, 4
+        EPILOGUE_NOEDX
+        ret
+    END_IMPL
+
+    ; ( v1 v0 -- v0%v1 : unsigned )
+    IMPL_PRIM DMODU, 1, 2, 1, 0, 1, 2
+        PROLOGUE_NOEDX
+        mov eax, esi
+        xor edx, edx
+        div dword [ebp - 4]
+        mov esi, edx
+        sub ebp, 4
+        EPILOGUE_NOEDX
+        ret
+    END_IMPL
+
     ; ( v0 -- v1 )
     IMPL_PRIM FETCHB, 1, 1, 0, 1, 1
         PROLOGUE_NOEDX
@@ -169,6 +205,9 @@
     WORD_DESC DSUB, STATIC | PURE
     WORD_DESC DMUL, STATIC | PURE
     WORD_DESC DDIV, STATIC | PURE
+    WORD_DESC DMOD, STATIC | PURE
+    WORD_DESC DDIVU, STATIC | PURE
+    WORD_DESC DMODU, STATIC | PURE
 
     WORD_DESC FETCHB, STATIC | PURE
     WORD_DESC FETCHW, STATIC | PURE
@@ -188,6 +227,9 @@
     DICT_ENTRY DSUB, "-"
     DICT_ENTRY DMUL, "*"
     DICT_ENTRY DDIV, "/"
+    DICT_ENTRY DMOD, "%"
+    DICT_ENTRY DDIVU, "/u"
+    DICT_ENTRY DMODU, "%u"
 
     DICT_ENTRY FETCHB, "@b"
     DICT_ENTRY FETCHW, "@w"
