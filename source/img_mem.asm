@@ -282,8 +282,8 @@
     END_IMPL
 
     ; ( -- )
-    ; print out buddy region array and freelist set (does not print out entries in free lists, or page descriptors)
-    IMPL_PRIM BUDDY_MDUMP, 1, 0, 0
+    ; print out the region descriptors of the buddy allocator
+    IMPL_PRIM BUDDY_RDUMP, 1, 0, 0
         PROLOGUE
 
         mov edx, [0x7c20]
@@ -332,6 +332,14 @@
             add edx, 12
             jmp .loop_region
         .end_region:
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( -- )
+    ; print the free list heads of the budy allocator
+    IMPL_PRIM BUDDY_FDUMP, 1, 0, 0
+        PROLOGUE
 
         mov edx, [0x7c20]
 
@@ -366,6 +374,18 @@
         ret
     END_IMPL
 
+    ; ( pfn -- )
+    ; print out the page descriptor for a specified page frame number
+    IMPL_PRIM BUDDY_PPAGE, 1, 1, 0, 0
+        PROLOGUE
+
+        DPOP
+        ; todo
+
+        EPILOGUE
+        ret
+    END_IMPL
+
 ;@@wd
     ; kernel arena
     WORD_DESC KRESERVE, 0
@@ -380,7 +400,9 @@
     WORD_DESC BUDDY_ALLOC, 0
     WORD_DESC BUDDY_FREE, 0
 
-    WORD_DESC BUDDY_MDUMP, 0
+    WORD_DESC BUDDY_RDUMP, 0
+    WORD_DESC BUDDY_FDUMP, 0
+    WORD_DESC BUDDY_PPAGE, 0
 
 ;@@dict
     DICT_ENTRY KRESERVE, "KRESERVE"
@@ -391,7 +413,9 @@
     DICT_ENTRY __BUDDY_INIT_PAGES, "__BUDDY_INIT_PAGES"
     DICT_ENTRY BUDDY_ALLOC, "BUDDY_ALLOC"
     DICT_ENTRY BUDDY_FREE, "BUDDY_FREE"
-    DICT_ENTRY BUDDY_MDUMP, "BUDDY_MDUMP"
+    DICT_ENTRY BUDDY_RDUMP, "BUDDY_RDUMP"
+    DICT_ENTRY BUDDY_FDUMP, "BUDDY_FDUMP"
+    DICT_ENTRY BUDDY_PPAGE, "BUDDY_PPAGE"
 
 ;@@gvct
     ; kernel arena
