@@ -194,6 +194,67 @@
 
     ; todo: bitwise operations and more arithmetic
 
+    ; technically not arithmetic, but there's no better file to put this in honestly
+
+    ; ( io-addr -- result )
+    IMPL_PRIM INB, 1, 1, 0, 1, 1
+        PROLOGUE
+        mov dx, si
+        in al, dx
+        movzx esi, al
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( io-addr -- result )
+    IMPL_PRIM INW, 1, 1, 0, 1, 1
+        PROLOGUE
+        mov dx, si
+        in ax, dx
+        movzx esi, ax
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( io-addr -- result )
+    IMPL_PRIM IND, 1, 1, 0, 1, 1
+        PROLOGUE
+        mov dx, si
+        in eax, dx
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( arg io-addr -- )
+    IMPL_PRIM OUTB, 1, 2, 1, 0, 0
+        PROLOGUE
+        DPOPR edx
+        DPOPR eax
+        out dx, al
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( arg io-addr -- )
+    IMPL_PRIM OUTW, 1, 2, 1, 0, 0
+        PROLOGUE
+        DPOPR edx
+        DPOPR eax
+        out dx, ax
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( arg io-addr -- )
+    IMPL_PRIM OUTD, 1, 2, 1, 0, 0
+        PROLOGUE
+        DPOPR edx
+        DPOPR eax
+        out dx, eax
+        EPILOGUE
+        ret
+    END_IMPL
+
 ;@@wd
     WORD_DESC DUP, STATIC | PURE
     WORD_DESC SWAP, STATIC | PURE
@@ -216,6 +277,13 @@
     WORD_DESC STOREW, STATIC | PURE
     WORD_DESC STORED, STATIC | PURE
 
+    WORD_DESC INB, STATIC
+    WORD_DESC INW, STATIC
+    WORD_DESC IND, STATIC
+    WORD_DESC OUTB, STATIC
+    WORD_DESC OUTW, STATIC
+    WORD_DESC OUTD, STATIC
+
 ;@@dict
     DICT_ENTRY DUP, "DUP"
     DICT_ENTRY SWAP, "SWAP"
@@ -237,3 +305,10 @@
     DICT_ENTRY STOREB, "!b"
     DICT_ENTRY STOREW, "!w"
     DICT_ENTRY STORED, "!d"
+
+    DICT_ENTRY INB, "IO@b"
+    DICT_ENTRY INW, "IO@w"
+    DICT_ENTRY IND, "IO@d"
+    DICT_ENTRY OUTB, "IO!b"
+    DICT_ENTRY OUTW, "IO!w"
+    DICT_ENTRY OUTD, "IO!d"
