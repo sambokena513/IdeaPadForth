@@ -8,22 +8,22 @@ Disk operating mode - IDE
 
 PCI devices:
     Vendor ID 8086 (Intel Corp.):
-        - 27ac - Mobile 945GSE Express Memory Controller Hub
-        - 27ae - Mobile 945GSE Express Integrated Graphics Controller
-        - 27a6 - Mobile 945GM/GMS/GME, 943/940GML Express Integrated Graphics Controller
-        - 27d8 - NM10/ICH7 Family High Definition Audio Controller
-        - 27d0 - NM10/ICH7 Family PCI Express Port 1
-        - 27d2 - NM10/ICH7 Family PCI Express Port 2
-        - 27d4 - NM10/ICH7 Family PCI Express Port 3
-        - 27c8 - NM10/ICH7 Family USB UHCI Controller #1
-        - 27c9 - NM10/ICH7 Family USB UHCI Controller #2
-        - 27ca - NM10/ICH7 Family USB UHCI Controller #3
-        - 27cb - NM10/ICH7 Family USB UHCI Controller #4
-        - 27cc - NM10/ICH7 Family USB EHCI Controller
-        - 2448 - 82801 Mobile PCI Bridge
-        - 27b9 - 82801GBM (ICH7-M) LPC Interface Bridge
-        - 27c4 - 82801GBM/GHM (ICH7-M Family) SATA Controller [IDE mode]
-        - 27da - NM10/ICH7 Family SMBus Controller
+        00:0.0 - 27ac - Mobile 945GSE Express Memory Controller Hub
+        00:2.0 - 27ae - Mobile 945GSE Express Integrated Graphics Controller
+        00:2.1 - 27a6 - Mobile 945GM/GMS/GME, 943/940GML Express Integrated Graphics Controller
+        00:b.0 - 27d8 - NM10/ICH7 Family High Definition Audio Controller
+        00:c.0 - 27d0 - NM10/ICH7 Family PCI Express Port 1
+        00:c.1 - 27d2 - NM10/ICH7 Family PCI Express Port 2
+        00:c.2 - 27d4 - NM10/ICH7 Family PCI Express Port 3
+        00:d.0 - 27c8 - NM10/ICH7 Family USB UHCI Controller #1
+        00:d.1 - 27c9 - NM10/ICH7 Family USB UHCI Controller #2
+        00:d.2 - 27ca - NM10/ICH7 Family USB UHCI Controller #3
+        00:d.3 - 27cb - NM10/ICH7 Family USB UHCI Controller #4
+        00:d.7 - 27cc - NM10/ICH7 Family USB EHCI Controller
+        00:e.0 - 2448 - 82801 Mobile PCI Bridge
+        00:f.0 - 27b9 - 82801GBM (ICH7-M) LPC Interface Bridge
+        00:f.2 - 27c4 - 82801GBM/GHM (ICH7-M Family) SATA Controller [IDE mode]
+        00:f.3 - 27da - NM10/ICH7 Family SMBus Controller
     Vendor ID 14e4 (Broadcom):
-        - 1713 - NetLink BCM5906M Fast Ethernet PCI Express
-        - 4315 - BCM4312 802.11b/g LP-PHY
+        02:0.0 - 1713 - NetLink BCM5906M Fast Ethernet PCI Express
+        05:0.0 - 4315 - BCM4312 802.11b/g LP-PHY

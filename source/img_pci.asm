@@ -83,6 +83,26 @@
                         DPUSH eax
                         and esi, 0xffff
 
+                        movzx eax, byte [edx + 2]
+                        DPUSH eax
+                        movzx eax, byte [edx + 1]
+                        DPUSH eax
+                        movzx eax, byte [edx]
+                        DPUSH eax
+
+                        DPUSH 2
+                        FCALL PUTHV
+                        DPUSH ':'
+                        FCALL PUTC
+                        DPUSH 1
+                        FCALL PUTHV
+                        DPUSH '.'
+                        FCALL PUTC
+                        DPUSH 1
+                        FCALL PUTHV
+                        DPUSH 32
+                        FCALL PUTC
+
                         ; get class
                         DPUSH 8
                         movzx eax, byte [edx + 2]
@@ -125,10 +145,12 @@
 
                         DPUSH 32
                         FCALL PUTC
-                        FCALL PUTH16
+                        DPUSH 4
+                        FCALL PUTHV
                         DPUSH ':'
                         FCALL PUTC
-                        FCALL PUTH16
+                        DPUSH 4
+                        FCALL PUTHV
 
                         DPUSH 10
                         FCALL PUTC

@@ -730,8 +730,24 @@
 
     ; print a 32-bit unsigned hex integer, does not print the leading '0x' or a trailing '\n'
     IMPL_PRIM PUTH, 1, 1, 0, 0
+        PROLOGUE_NOEDX
+        DPUSH 8
+        FCALL PUTHV
+        EPILOGUE_NOEDX
+        ret
+    END_IMPL
+
+    ; ( val len -- )
+    ; variable-length version of PUTH, arguments are number of hex digits to print, and the number that is to be printed
+    IMPL_PRIM PUTHV, 1, 2, 1, 0, 0
         PROLOGUE
+        DPOPR edx
+
         mov ecx, 8
+        sub ecx, edx
+        shl ecx, 2
+        shl esi, ecx
+
         .loop:
             rol esi, 4
             mov eax, esi
@@ -748,78 +764,10 @@
                 lea eax, [eax + '0']
 
             .tail:
-            DPUSH ecx
             DPUSH eax
             FCALL PUTC
-            DPOPR ecx
 
-            dec ecx
-            jnz .loop
-        DPOP
-        EPILOGUE
-        ret
-    END_IMPL
-
-    ; 4-nibble version of PUTH
-    IMPL_PRIM PUTH16, 1, 1, 0, 0
-        PROLOGUE
-        shl esi, 16
-        mov ecx, 4
-        .loop:
-            rol esi, 4
-            mov eax, esi
-            and eax, 0xf
-
-            cmp eax, 10
-            jb .decimal
-
-            .hex:
-                lea eax, [eax + 'a' - 10]
-                jmp .tail
-
-            .decimal:
-                lea eax, [eax + '0']
-
-            .tail:
-            DPUSH ecx
-            DPUSH eax
-            FCALL PUTC
-            DPOPR ecx
-
-            dec ecx
-            jnz .loop
-        DPOP
-        EPILOGUE
-        ret
-    END_IMPL
-
-    ; 2-nibble version of PUTH
-    IMPL_PRIM PUTH8, 1, 1, 0, 0
-        PROLOGUE
-        shl esi, 24
-        mov ecx, 2
-        .loop:
-            rol esi, 4
-            mov eax, esi
-            and eax, 0xf
-
-            cmp eax, 10
-            jb .decimal
-
-            .hex:
-                lea eax, [eax + 'a' - 10]
-                jmp .tail
-
-            .decimal:
-                lea eax, [eax + '0']
-
-            .tail:
-            DPUSH ecx
-            DPUSH eax
-            FCALL PUTC
-            DPOPR ecx
-
-            dec ecx
+            dec edx
             jnz .loop
         DPOP
         EPILOGUE
@@ -946,8 +894,7 @@
     WORD_DESC PUTC, 0
     WORD_DESC PUTS, 0
     WORD_DESC PUTH, 0
-    WORD_DESC PUTH16, 0
-    WORD_DESC PUTH8, 0
+    WORD_DESC PUTHV, 0
     WORD_DESC PUTI, 0
     WORD_DESC DOT, 0
 
@@ -964,8 +911,7 @@
     DICT_ENTRY PUTC, "PUTC"
     DICT_ENTRY PUTS, "PUTS"
     DICT_ENTRY PUTH, "PUTH"
-    DICT_ENTRY PUTH16, "PUTH16"
-    DICT_ENTRY PUTH8, "PUTH8"
+    DICT_ENTRY PUTHV, "PUTHV"
     DICT_ENTRY PUTI, "PUTI"
     DICT_ENTRY DOT, "."
     DICT_ENTRY GETC, "GETC"
