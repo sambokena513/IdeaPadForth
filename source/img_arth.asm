@@ -221,6 +221,7 @@
         PROLOGUE
         mov dx, si
         in eax, dx
+        mov esi, eax
         EPILOGUE
         ret
     END_IMPL
@@ -306,9 +307,9 @@
     DICT_ENTRY STOREW, "!w"
     DICT_ENTRY STORED, "!d"
 
-    DICT_ENTRY INB, "IO@b"
-    DICT_ENTRY INW, "IO@w"
-    DICT_ENTRY IND, "IO@d"
-    DICT_ENTRY OUTB, "IO!b"
-    DICT_ENTRY OUTW, "IO!w"
-    DICT_ENTRY OUTD, "IO!d"
+    DICT_ENTRY INB, "p@b"
+    DICT_ENTRY INW, "p@w"
+    DICT_ENTRY IND, "p@d"
+    DICT_ENTRY OUTB, "p!b"
+    DICT_ENTRY OUTW, "p!w"
+    DICT_ENTRY OUTD, "p!d"

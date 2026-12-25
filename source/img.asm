@@ -151,7 +151,7 @@ START_SECTION IMPL_TABLE
 
         ; unmask IRQ 0 and 1 in the PIC since those are the only ones we handle
         in al, mPICd
-        and al, ~((1 << 0) | (1 << 1))
+        and al, ~((1 << 0) | (1 << 1) | (1 << 2))
         out mPICd, al
 
         in al, sPICd
@@ -532,6 +532,7 @@ START_SECTION IMPL_TABLE
             jmp .hang
     END_IMPL
 
+    ;##source/img_pci.asm@@impl
     ;##source/img_mem.asm@@impl
     ;##source/img_arth.asm@@impl
     ;##source/img_shell.asm@@impl
@@ -578,6 +579,9 @@ START_SECTION WD_TABLE
     ; memory subsystem
     ;##source/img_mem.asm@@wd
 
+    ; pci device discovery and management
+    ;##source/img_pci.asm@@wd
+
     ; misc
     WORD_DESC REBOOT, 0
     WORD_DESC TIMER_INT, 0
@@ -595,6 +599,7 @@ START_SECTION DICT
     DICT_ENTRY _STI, "STI"
     DICT_ENTRY TIMER_INT, "TIMER_INT"
     DICT_ENTRY REBOOT, "REBOOT"
+    ;##source/img_pci.asm@@dict
     ;##source/img_mem.asm@@dict
     ;##source/img_arth.asm@@dict
     ;##source/img_shell.asm@@dict
@@ -691,6 +696,7 @@ START_SECTION GVCT
     %endrep
     idet_end:
 
+    ;##source/img_pci.asm@@gvct
     ;##source/img_mem.asm@@gvct
     ;##source/img_shell.asm@@gvct
     ;##source/img_fatal.asm@@gvct
