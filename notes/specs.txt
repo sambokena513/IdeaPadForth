@@ -5,3 +5,25 @@ Extended Memory - 1014MB
 SATA HDD - ST9500423AS-(S1)
 SSD Disk - None
 Disk operating mode - IDE
+
+PCI devices:
+    Vendor ID 8086 (Intel Corp.):
+        - 27ac - Mobile 945GSE Express Memory Controller Hub
+        - 27ae - Mobile 945GSE Express Integrated Graphics Controller
+        - 27a6 - Mobile 945GM/GMS/GME, 943/940GML Express Integrated Graphics Controller
+        - 27d8 - NM10/ICH7 Family High Definition Audio Controller
+        - 27d0 - NM10/ICH7 Family PCI Express Port 1
+        - 27d2 - NM10/ICH7 Family PCI Express Port 2
+        - 27d4 - NM10/ICH7 Family PCI Express Port 3
+        - 27c8 - NM10/ICH7 Family USB UHCI Controller #1
+        - 27c9 - NM10/ICH7 Family USB UHCI Controller #2
+        - 27ca - NM10/ICH7 Family USB UHCI Controller #3
+        - 27cb - NM10/ICH7 Family USB UHCI Controller #4
+        - 27cc - NM10/ICH7 Family USB EHCI Controller
+        - 2448 - 82801 Mobile PCI Bridge
+        - 27b9 - 82801GBM (ICH7-M) LPC Interface Bridge
+        - 27c4 - 82801GBM/GHM (ICH7-M Family) SATA Controller [IDE mode]
+        - 27da - NM10/ICH7 Family SMBus Controller
+    Vendor ID 14e4 (Broadcom):
+        - 1713 - NetLink BCM5906M Fast Ethernet PCI Express
+        - 4315 - BCM4312 802.11b/g LP-PHY
