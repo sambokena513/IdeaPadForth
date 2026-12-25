@@ -202,7 +202,6 @@
     dw pci_class_C - pci_classes
     dw pci_class_D - pci_classes
     dw pci_class_E - pci_classes
-    dw pci_class_D - pci_classes
     dw pci_class_F - pci_classes
     dw pci_class_10 - pci_classes
     dw pci_class_11 - pci_classes

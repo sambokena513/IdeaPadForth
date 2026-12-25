@@ -1,0 +1,76 @@
+Boot protocol revision 1 is described in README.txt, however it has some
+issues I'm hoping to iron out in the second revision, as such there are a few
+changes. Below is a mostly-comprehensive list of changes for revision 2 of the
+boot protocol:
+
+On-Disk Image Layout:
+    The PData structs are still mostly same as before, but we have a change.
+    First of all, instead of 256 bytes of padding and then the data, we have
+    the data first.
+
+    Next, the latter 256 bytes of the header contain a 16-byte OS image ID,
+    this should work for solving the previous problem of how to determine the
+    boot drive and partition.
+
+    The remaining bytes are currently reserved.
+
+    As for the PData structs, I said "mostly" the same, not entirely the same.
+    Instead of start_lba and sector_count fields, we have start_rbyteo, and
+    end_rbyteo. These are byte offsets (disk sectors are still thought of as
+    512 bytes though and software is allowed to assume that), which allow for
+    one extra way of verifying image validity (end must come after start),
+    and are also useful for more fine-grained output from the handles the
+    bootloader gives the kernel to persistent data structures.
+
+    Said byte offsets are relative the the *partition* the OS image is inside
+    of, this means that we are finally a little more friendly to relocation or
+    dual-booting instead of pretending to own the disk.
+
+In-Memory Image Layout:
+
+    0x7c00..0x8000 - Instead of the previous format of 256 bytes for the
+    starts and ends of different data structures, and the latter 256 bytes
+    for the contents of the disk header, we do away with the disk header
+    section since you can simply well... read the disk to get it yourself.
+
+    This frees up the 256 bytes for more boot data, currently most of this is
+    unused, but the first 16 bytes of that latter half now contain a 16-byte
+    randomized-at-installation image ID, this can be used by the kernel to
+    determine where it was booted from.
+
+    The PDataLoaded struct is the same, but the *values* inside it are now
+    different, instead of the start being page-aligned and the end
+    sector-aligned, now the start is page-aligned, and the end is free to be
+    as unaligned as it wants to be, meaning that we finally won't have to
+    conservatively try to "resolve word descriptors" that don't exist
+    (revision 1 required the bootloader to resolve even the padding bytes
+    since it couldn't actually know how much of the "length" was the significant
+    length).
+
+    As for the memory map, the FIF_SECTION entries will now have their length
+    also be multiples of 4096 instead of just being aligned to that. This
+    should make it more friendly to paging and virtual memory as now when the
+    OS turns on paging it can easily relocate its sections to predictable
+    addresses if it wants to (not required! but good to support this).
+
+    After the 16-byte installation ID we have an 8-byte handle (32-bit length,
+    and 32-bit pointer) to an "image command line".
+
+    This is a string containing image boot parameters (inspired by Linux's
+    kernel command line), currently this contains nothing, but in the future
+    it should be parsed by the kernel, and contain flags for which ISA devices
+    should be assumed exist (we're working with hardware old enough that
+    things like PCI or ACPI are not guaranteed, so some devices have to be
+    expected instead of discovered, and these flags control which ones those
+    are), as well as various other configuration for the image.
+
+    I imagine the initial settings should be:
+
+        --soft-reboot // without this flag the OS will reclaim bootloader
+                      // memory when it gets the chance, with it on however it
+                      // will try to minimize any changes to the boot info so
+                      // that simply re-executing the INIT function should be analogous to a reboot
+
+        --devices=VGA,8259,PS2,IDE // array of which devices to assume exist, any
+                                   // not specified here will be assumed to not
+                                   // exist unless PCI or ACPI enumeration shows that they do
