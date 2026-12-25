@@ -5,16 +5,6 @@ boot protocol:
 
 On-Disk Image Layout:
     The PData structs are still mostly same as before, but we have a change.
-    First of all, instead of 256 bytes of padding and then the data, we have
-    the data first.
-
-    Next, the latter 256 bytes of the header contain a 16-byte OS image ID,
-    this should work for solving the previous problem of how to determine the
-    boot drive and partition.
-
-    The remaining bytes are currently reserved.
-
-    As for the PData structs, I said "mostly" the same, not entirely the same.
     Instead of start_lba and sector_count fields, we have start_rbyteo, and
     end_rbyteo. These are byte offsets (disk sectors are still thought of as
     512 bytes though and software is allowed to assume that), which allow for
@@ -25,6 +15,31 @@ On-Disk Image Layout:
     Said byte offsets are relative the the *partition* the OS image is inside
     of, this means that we are finally a little more friendly to relocation or
     dual-booting instead of pretending to own the disk.
+
+    Next, IHeaderDesc is changed to:
+
+    struct {
+        char[8] magic = "FIF IMG ";
+        uint32 revision = 2;
+        uint32 crc32sum;
+        uint128 imgID;
+        uint32 crc32sum2;
+    }
+
+    From the previous format of:
+
+    struct {
+        char[8] magic = "FIF IMG ";
+        uint32 revision = 1;
+        uint32 crc32sum;
+    }
+
+    Why the extra crc32 checksum? Well, the first one is defined as being
+    calculated only over the latter 256 bytes of the header, but with the new
+    OS installation ID, it's more important to make sure that the first 256
+    bytes are uncorrupted too, thus we have this extra sum, which is
+    calculated from only the first 256 bytes instead. Together, the two
+    checksums cover the whole 512-byte header.
 
 In-Memory Image Layout:
 
