@@ -94,7 +94,7 @@
                         FCALL PUTHV
                         DPUSH ':'
                         FCALL PUTC
-                        DPUSH 1
+                        DPUSH 2
                         FCALL PUTHV
                         DPUSH '.'
                         FCALL PUTC
@@ -186,25 +186,25 @@
 ;@@gvct
     pci_classes:
     pci_class_0 string "Unclassified"
-    pci_class_1 string "Mass Storage Controller"
-    pci_class_2 string "Network Controller"
-    pci_class_3 string "Display Controller"
-    pci_class_4 string "Multimedia Controller"
-    pci_class_5 string "Memory Controller"
+    pci_class_1 string "Mass Storage Contr."
+    pci_class_2 string "Network Contr."
+    pci_class_3 string "Display Contr."
+    pci_class_4 string "Multimedia Contr."
+    pci_class_5 string "Memory Contr."
     pci_class_6 string "Bridge"
-    pci_class_7 string "Simple Communication Controller"
+    pci_class_7 string "Simple Comm. Contr."
     pci_class_8 string "Base System Peripheral"
-    pci_class_9 string "Input Device Controller"
+    pci_class_9 string "Input Device Contr."
     pci_class_A string "Docking Station"
     pci_class_B string "Processor"
-    pci_class_C string "Serial Bus Controller"
-    pci_class_D string "Wireless Controller"
-    pci_class_E string "Intelligent Controller"
-    pci_class_F string "Satellite Communications Controller"
-    pci_class_10 string "Encryption Controller"
-    pci_class_11 string "Signal Processing Controller"
-    pci_class_12 string "Processing Accelerator"
-    pci_class_13 string "Non-Essential Instrumentation"
+    pci_class_C string "Serial Bus Contr."
+    pci_class_D string "Wireless Contr."
+    pci_class_E string "Intelligent Contr."
+    pci_class_F string "Satellite Comm. Contr."
+    pci_class_10 string "Encryption Contr."
+    pci_class_11 string "Signal Processing Contr."
+    pci_class_12 string "Processing Accel."
+    pci_class_13 string "Non-Essential Instr."
     pci_class_40 string "Co-Processor"
     pci_class_unknown string "Unknown"
 
