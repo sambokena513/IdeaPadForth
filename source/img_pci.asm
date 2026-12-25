@@ -47,7 +47,7 @@
 
     ; ( -- )
     ; print out list of pci devices
-    IMPL_PRIM PCI_LIST, 1, 0, 0
+    IMPL_PRIM LSPCI, 1, 0, 0
         PROLOGUE_LOCALS 1
 
         mov byte [edx], 0
@@ -82,11 +82,54 @@
                         and esi, 0xffff
                         DPUSH eax
                         and esi, 0xffff
-                        
-                        FCALL PUTH
+
+                        ; get class
+                        DPUSH 8
+                        movzx eax, byte [edx + 2]
+                        DPUSH eax
+                        movzx eax, byte [edx + 1]
+                        DPUSH eax
+                        movzx eax, byte [edx]
+                        DPUSH eax
+
+                        FCALL PCI_READ
+                        DPOPR eax
+                        shr eax, 24
+
+                        mov ebx, [0x7c20]
+                        cmp eax, 0x40
+                        je .coprocessor
+                        ja .unknown
+                        cmp eax, 0x13
+                        ja .unknown
+
+                        .normal:
+                            movzx ecx, word [ebx + (pci_class_map - GVCT_START) + eax*2]
+                            mov eax, [ebx + (pci_classes - GVCT_START) + ecx]
+                            lea ecx, [ebx + (pci_classes - GVCT_START) + ecx + 4]
+                            jmp .after_class
+
+                        .coprocessor:
+                            mov eax, [ebx + (pci_class_40 - GVCT_START)]
+                            lea ecx, [ebx + (pci_class_40 - GVCT_START) + 4]
+                            jmp .after_class
+
+                        .unknown:
+                            mov eax, [ebx + (pci_class_unknown - GVCT_START)]
+                            lea ecx, [ebx + (pci_class_unknown - GVCT_START) + 4]
+
+                        .after_class:
+                        DPUSH ecx
+                        DPUSH eax
+                        FCALL PUTS
+
+                        DPUSH 32
+                        FCALL PUTC
+                        FCALL PUTH16
                         DPUSH ':'
                         FCALL PUTC
-                        FCALL PUTH
+                        FCALL PUTH16
+
                         DPUSH 10
                         FCALL PUTC
 
@@ -112,11 +155,56 @@
 
 ;@@wd
     WORD_DESC PCI_READ, 0
-    WORD_DESC PCI_LIST, 0
+    WORD_DESC LSPCI, 0
 
 ;@@dict
     DICT_ENTRY PCI_READ, "PCI_READ"
-    DICT_ENTRY PCI_LIST, "PCI_LIST"
+    DICT_ENTRY LSPCI, "LSPCI"
 
 ;@@gvct
+    pci_classes:
+    pci_class_0 string "Unclassified"
+    pci_class_1 string "Mass Storage Controller"
+    pci_class_2 string "Network Controller"
+    pci_class_3 string "Display Controller"
+    pci_class_4 string "Multimedia Controller"
+    pci_class_5 string "Memory Controller"
+    pci_class_6 string "Bridge"
+    pci_class_7 string "Simple Communication Controller"
+    pci_class_8 string "Base System Peripheral"
+    pci_class_9 string "Input Device Controller"
+    pci_class_A string "Docking Station"
+    pci_class_B string "Processor"
+    pci_class_C string "Serial Bus Controller"
+    pci_class_D string "Wireless Controller"
+    pci_class_E string "Intelligent Controller"
+    pci_class_F string "Satellite Communications Controller"
+    pci_class_10 string "Encryption Controller"
+    pci_class_11 string "Signal Processing Controller"
+    pci_class_12 string "Processing Accelerator"
+    pci_class_13 string "Non-Essential Instrumentation"
+    pci_class_40 string "Co-Processor"
+    pci_class_unknown string "Unknown"
 
+    pci_class_map: ; only maps the low classes (up to 0x13)
+    dw pci_class_0 - pci_classes
+    dw pci_class_1 - pci_classes
+    dw pci_class_2 - pci_classes
+    dw pci_class_3 - pci_classes
+    dw pci_class_4 - pci_classes
+    dw pci_class_5 - pci_classes
+    dw pci_class_6 - pci_classes
+    dw pci_class_7 - pci_classes
+    dw pci_class_8 - pci_classes
+    dw pci_class_9 - pci_classes
+    dw pci_class_A - pci_classes
+    dw pci_class_B - pci_classes
+    dw pci_class_C - pci_classes
+    dw pci_class_D - pci_classes
+    dw pci_class_E - pci_classes
+    dw pci_class_D - pci_classes
+    dw pci_class_F - pci_classes
+    dw pci_class_10 - pci_classes
+    dw pci_class_11 - pci_classes
+    dw pci_class_12 - pci_classes
+    dw pci_class_13 - pci_classes

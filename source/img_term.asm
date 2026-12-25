@@ -760,6 +760,72 @@
         ret
     END_IMPL
 
+    ; 4-nibble version of PUTH
+    IMPL_PRIM PUTH16, 1, 1, 0, 0
+        PROLOGUE
+        shl esi, 16
+        mov ecx, 4
+        .loop:
+            rol esi, 4
+            mov eax, esi
+            and eax, 0xf
+
+            cmp eax, 10
+            jb .decimal
+
+            .hex:
+                lea eax, [eax + 'a' - 10]
+                jmp .tail
+
+            .decimal:
+                lea eax, [eax + '0']
+
+            .tail:
+            DPUSH ecx
+            DPUSH eax
+            FCALL PUTC
+            DPOPR ecx
+
+            dec ecx
+            jnz .loop
+        DPOP
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; 2-nibble version of PUTH
+    IMPL_PRIM PUTH8, 1, 1, 0, 0
+        PROLOGUE
+        shl esi, 24
+        mov ecx, 2
+        .loop:
+            rol esi, 4
+            mov eax, esi
+            and eax, 0xf
+
+            cmp eax, 10
+            jb .decimal
+
+            .hex:
+                lea eax, [eax + 'a' - 10]
+                jmp .tail
+
+            .decimal:
+                lea eax, [eax + '0']
+
+            .tail:
+            DPUSH ecx
+            DPUSH eax
+            FCALL PUTC
+            DPOPR ecx
+
+            dec ecx
+            jnz .loop
+        DPOP
+        EPILOGUE
+        ret
+    END_IMPL
+
     ; print a 32-bit signed decimal integer
     IMPL_PRIM PUTI, 1, 1, 0, 0
         PROLOGUE
@@ -880,6 +946,8 @@
     WORD_DESC PUTC, 0
     WORD_DESC PUTS, 0
     WORD_DESC PUTH, 0
+    WORD_DESC PUTH16, 0
+    WORD_DESC PUTH8, 0
     WORD_DESC PUTI, 0
     WORD_DESC DOT, 0
 
@@ -896,6 +964,8 @@
     DICT_ENTRY PUTC, "PUTC"
     DICT_ENTRY PUTS, "PUTS"
     DICT_ENTRY PUTH, "PUTH"
+    DICT_ENTRY PUTH16, "PUTH16"
+    DICT_ENTRY PUTH8, "PUTH8"
     DICT_ENTRY PUTI, "PUTI"
     DICT_ENTRY DOT, "."
     DICT_ENTRY GETC, "GETC"
