@@ -92,49 +92,49 @@
 
     ; ( v1 v0 -- v0/v1 )
     IMPL_PRIM DDIV, 1, 2, 1, 0, 1, 2
-        PROLOGUE_NOEDX
+        PROLOGUE
         mov eax, esi
         cdq
         idiv dword [ebp - 4]
         mov esi, eax
         sub ebp, 4
-        EPILOGUE_NOEDX
+        EPILOGUE
         ret
     END_IMPL
 
     ; ( v1 v0 -- v0%v1 )
     IMPL_PRIM DMOD, 1, 2, 1, 0, 1, 2
-        PROLOGUE_NOEDX
+        PROLOGUE
         mov eax, esi
         cdq
         idiv dword [ebp - 4]
         mov esi, edx
         sub ebp, 4
-        EPILOGUE_NOEDX
+        EPILOGUE
         ret
     END_IMPL
 
     ; ( v1 v0 -- v0/v1 : unsigned )
     IMPL_PRIM DDIVU, 1, 2, 1, 0, 1, 2
-        PROLOGUE_NOEDX
+        PROLOGUE
         mov eax, esi
         xor edx, edx
         div dword [ebp - 4]
         mov esi, eax
         sub ebp, 4
-        EPILOGUE_NOEDX
+        EPILOGUE
         ret
     END_IMPL
 
     ; ( v1 v0 -- v0%v1 : unsigned )
     IMPL_PRIM DMODU, 1, 2, 1, 0, 1, 2
-        PROLOGUE_NOEDX
+        PROLOGUE
         mov eax, esi
         xor edx, edx
         div dword [ebp - 4]
         mov esi, edx
         sub ebp, 4
-        EPILOGUE_NOEDX
+        EPILOGUE
         ret
     END_IMPL
 

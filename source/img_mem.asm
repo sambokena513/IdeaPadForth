@@ -241,6 +241,7 @@
         PROLOGUE_LOCALS 1
         mov dword [edx], 0
 
+        ; outer loop, here we get memory for the page descriptors and go over the regions
         mov eax, [0x7c20]
         mov ebx, [eax + (buddy_region_count - GVCT_START)]
         mov ecx, [eax + (buddy_region_arr - GVCT_START)]
@@ -248,40 +249,67 @@
             test ebx, ebx
             jz .end_region
 
-            DPUSH eax
             DPUSH ebx
             DPUSH ecx
 
             mov eax, [ecx + 4]
             shl eax, 3
+            mov ebx, eax
             add eax, [edx]
+
             cmp eax, 8192
             ja .no
 
+            ; attempt to allocate from kernel arena
             .yes:
-                mov [edx], eax
+                DPUSH eax
+                DPUSH ecx
+                DPUSH ebx
+                FCALL KRESERVE
+                DPOPR ebx
+                DPOPR ecx
+                DPOPR eax
+                cmp ebx, -1
+                je .no
 
-                DPUSH dword [ecx + 4]
-                FCALL PUTH
-                DPUSH 'Y'
-                FCALL PUTC
-                DPUSH 10
-                FCALL PUTC
+                ; mark memory reservation
+                mov [edx], eax
+                mov [ecx + 8], ebx
                 jmp .after
 
+            ; allocate by carving out the start of the managed region
             .no:
-                DPUSH dword [ecx + 4]
-                FCALL PUTH
-                DPUSH 'N'
-                FCALL PUTC
-                DPUSH 10
-                FCALL PUTC
+                DPUSH edx
+
+                ; amount of metadata pages = (page_count + 512) / 513
+                xor edx, edx
+                mov eax, [ecx + 4]
+                cmp eax, 1
+                je .skip_region ; 1 - 1 would give an illegal region
+
+                add eax, 512
+                mov ebx, 513
+                div ebx
+
+                ; set metadata pointer to start of region
+                mov ebx, [ecx]
+                shl ebx, 12
+                mov [ecx + 8], ebx
+
+                ; adjust length and start by metadata page count
+                add [ecx], eax
+                sub [ecx + 4], eax
+
+                DPOPR edx
 
             .after:
 
+            ; todo: now that we have the page descriptor memory, go through them
+            ; and set up the buddy free lists as well as each page descriptor
+
+            .skip_region:
             DPOPR ecx
             DPOPR ebx
-            DPOPR eax
 
             dec ebx
             add ecx, 12
