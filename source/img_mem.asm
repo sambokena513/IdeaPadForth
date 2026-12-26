@@ -238,9 +238,55 @@
 
     ; initialize free lists and page descriptors
     IMPL_PRIM __BUDDY_INIT_PAGES, 1, 0, 0
-        PROLOGUE
+        PROLOGUE_LOCALS 1
+        mov dword [edx], 0
 
-        ; todo
+        mov eax, [0x7c20]
+        mov ebx, [eax + (buddy_region_count - GVCT_START)]
+        mov ecx, [eax + (buddy_region_arr - GVCT_START)]
+        .loop_region:
+            test ebx, ebx
+            jz .end_region
+
+            DPUSH eax
+            DPUSH ebx
+            DPUSH ecx
+
+            mov eax, [ecx + 4]
+            shl eax, 3
+            add eax, [edx]
+            cmp eax, 8192
+            ja .no
+
+            .yes:
+                mov [edx], eax
+
+                DPUSH dword [ecx + 4]
+                FCALL PUTH
+                DPUSH 'Y'
+                FCALL PUTC
+                DPUSH 10
+                FCALL PUTC
+                jmp .after
+
+            .no:
+                DPUSH dword [ecx + 4]
+                FCALL PUTH
+                DPUSH 'N'
+                FCALL PUTC
+                DPUSH 10
+                FCALL PUTC
+
+            .after:
+
+            DPOPR ecx
+            DPOPR ebx
+            DPOPR eax
+
+            dec ebx
+            add ecx, 12
+            jmp .loop_region
+        .end_region:
 
         EPILOGUE
         ret
