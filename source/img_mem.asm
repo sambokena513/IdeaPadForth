@@ -238,7 +238,7 @@
 
     ; initialize free lists and page descriptors
     IMPL_PRIM __BUDDY_INIT_PAGES, 1, 0, 0
-        PROLOGUE_LOCALS 3
+        PROLOGUE_LOCALS 4
         mov dword [edx], 0
 
         ; clear all freelists first
@@ -332,22 +332,54 @@
             mov [edx + 4], eax ; metadata cursor
             mov [edx + 8], ebx ; remaining pages
 
+            ; put region idx into [edx + 12]
+            DPUSH edx
+            xor edx, edx
+            mov ebx, [0x7c20]
+            mov ebx, [ebx + (buddy_region_arr - GVCT_START)]
+            mov eax, ecx
+            sub eax, ebx
+            mov ebx, 12
+            div ebx
+            DPOPR edx
+            mov [edx + 12], eax
+
             .inner_loop:
                 cmp dword [edx + 8], 0
                 je .end_inner
 
-                ; get order of our new buddy into ecx
+                ; get order of our new buddy into ecx,
+                ; and page count into eax
                 bsr ecx, dword [edx + 8]
                 mov eax, 1
                 shl eax, ecx
 
-                ; placeholder: should set up buddy at current metadata cursor, and insert into free list
-                pushad
+                ; initialize buddy head
                 DPUSH eax
-                FCALL PUTI
-                DPUSH 10
-                FCALL PUTC
-                popad
+
+                ; set LONELY to 1, ALLOC to 0, HEAD to 0, TAIL to 0 (these two will be set by INSERTFREE),
+                ; OEXL to 0, and OEX to 0 (we'll set these next)
+                mov ebx, [edx + 4]
+                mov dword [ebx], 1
+                mov eax, [edx + 12]
+                mov [ebx + 4], eax
+
+                cmp ecx, 15
+                jbe .normal_order
+                .extended_order:
+                or byte [ebx], 1 << 5 | 1 << 4 ; OEXL = 1, OEX = 1
+                .normal_order:
+                and cl, 0xf
+
+                ; now set order and order_lonely fields, leave prev and next as 0 since INSERTFREE will set those
+                mov byte [ebx + 1], cl
+                mov byte [ebx + 5], cl
+
+                ; insert into free list
+                DPUSH dword [edx + 4]
+                FCALL BUDDY_INSERTFREE
+
+                DPOPR eax
 
                 ; move cursors, remaining_pages gets the page count of the current buddy deducted,
                 ; and metadata cursor gets 8x the page count added
@@ -449,6 +481,18 @@
                 jmp .loop
         .end:
         mov esi, -1
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( addr -- )
+    ; insert a buddy at <addr> into the freelist for its order
+    IMPL_PRIM BUDDY_INSERTFREE, 1, 1, 0, 00
+        PROLOGUE
+
+        DPOP
+        ; todo
+
         EPILOGUE
         ret
     END_IMPL
@@ -605,6 +649,7 @@
     WORD_DESC __BUDDY_INIT_PAGES, 0
 
     WORD_DESC BUDDY_PFNTOR, 0
+    WORD_DESC BUDDY_INSERTFREE, 0
 
     WORD_DESC BUDDY_ALLOC, 0
     WORD_DESC BUDDY_FREE, 0
@@ -621,6 +666,7 @@
     DICT_ENTRY __BUDDY_INIT_REGIONS, "__BUDDY_INIT_REGIONS"
     DICT_ENTRY __BUDDY_INIT_PAGES, "__BUDDY_INIT_PAGES"
     DICT_ENTRY BUDDY_PFNTOR, "BUDDY_PFNTOR"
+    DICT_ENTRY BUDDY_INSERTFREE, "BUDDY_INSERTFREE"
     DICT_ENTRY BUDDY_ALLOC, "BUDDY_ALLOC"
     DICT_ENTRY BUDDY_FREE, "BUDDY_FREE"
     DICT_ENTRY BUDDY_RDUMP, "BUDDY_RDUMP"
