@@ -371,6 +371,88 @@
         ret
     END_IMPL
 
+    ; ( pfn -- region | -1 )
+    ; convert a pfn to region index
+    ; if no region contains the pfn, then we return -1
+    IMPL_PRIM BUDDY_PFNTOR, 1, 1, 0, 1, 1
+        PROLOGUE_LOCALS 2
+
+        ; set up loop variables, array pointer = eax,
+        ; low = ebx, high = [edx], mid = ecx, esi = pfn
+        mov eax, [0x7c20]
+        mov ebx, 0
+        mov ecx, [eax + (buddy_region_count - GVCT_START)]
+        dec ecx
+        mov [edx], ecx
+        mov eax, [eax + (buddy_region_arr - GVCT_START)]
+
+        ; perform binary search
+        .loop:
+            cmp ebx, [edx]
+            ja .end
+
+            ; mid = low + (high - low) // 2
+            mov ecx, [edx]
+            sub ecx, ebx
+            shr ecx, 1
+            add ecx, ebx
+
+            ; multiply index by region struct size
+            lea ecx, [ecx + ecx * 2]
+            shl ecx, 2
+
+            cmp dword [eax + ecx], esi
+            ja .too_low
+
+            mov [edx + 4], ebx
+            mov ebx, [eax + ecx]
+            add ebx, [eax + ecx + 4]
+            cmp ebx, esi
+            mov ebx, [edx + 4]
+            jbe .too_high
+
+            .success:
+                xor edx, edx
+                mov eax, ecx
+                mov ecx, 12
+                div ecx
+                mov esi, eax
+                EPILOGUE
+                ret
+
+            ; high = mid + -1, and low = mid + 1 respectively,
+            ; in both cases we need to turn ecx back into the index first though
+            .too_low:
+                DPUSH eax
+                DPUSH 12
+                DPUSH ecx
+                FCALL DDIVU
+                DPOPR ecx
+                DPOPR eax
+
+                mov [edx], ecx
+                sub dword [edx], 1
+                jmp .loop
+
+            .too_high:
+                DPUSH eax
+                DPUSH ebx
+                DPUSH 12
+                DPUSH ecx
+                FCALL DDIVU
+                DPOPR ecx
+                DPOPR ebx
+                DPOPR eax
+
+                lea ebx, [ecx + 1]
+                jc .end
+                jmp .loop
+        .end:
+        mov esi, -1
+        EPILOGUE
+        ret
+    END_IMPL
+
     ; ( order -- addr | -1 )
     ; allocate memory from the buddy allocator,
     ; returns *physical* address
@@ -522,6 +604,8 @@
     WORD_DESC __BUDDY_INIT_REGIONS, 0
     WORD_DESC __BUDDY_INIT_PAGES, 0
 
+    WORD_DESC BUDDY_PFNTOR, 0
+
     WORD_DESC BUDDY_ALLOC, 0
     WORD_DESC BUDDY_FREE, 0
 
@@ -536,6 +620,7 @@
     DICT_ENTRY BUDDY_INIT, "BUDDY_INIT"
     DICT_ENTRY __BUDDY_INIT_REGIONS, "__BUDDY_INIT_REGIONS"
     DICT_ENTRY __BUDDY_INIT_PAGES, "__BUDDY_INIT_PAGES"
+    DICT_ENTRY BUDDY_PFNTOR, "BUDDY_PFNTOR"
     DICT_ENTRY BUDDY_ALLOC, "BUDDY_ALLOC"
     DICT_ENTRY BUDDY_FREE, "BUDDY_FREE"
     DICT_ENTRY BUDDY_RDUMP, "BUDDY_RDUMP"
