@@ -238,8 +238,17 @@
 
     ; initialize free lists and page descriptors
     IMPL_PRIM __BUDDY_INIT_PAGES, 1, 0, 0
-        PROLOGUE_LOCALS 1
+        PROLOGUE_LOCALS 3
         mov dword [edx], 0
+
+        ; clear all freelists first
+        mov eax, [0x7c20]
+        lea eax, [eax + (buddy_freelists - GVCT_START)]
+        mov ecx, 20
+        .freelist_clear:
+            mov dword [eax], NULL
+            add eax, 4
+            loop .freelist_clear
 
         ; outer loop, here we get memory for the page descriptors and go over the regions
         mov eax, [0x7c20]
@@ -253,10 +262,18 @@
             DPUSH ecx
 
             mov eax, [ecx + 4]
+            cmp eax, 513 ; just a simple heuristic, a region that takes more than
+                         ; one metadata page to describe should pay for itself,
+                         ; smaller ones get the kernel arena where possible
+                         ; this is mainly to avoid the case of a single region that takes *exactly*
+                         ; 8192 bytes to describe taking the kernel arena memory away from smaller regions
+                         ; that need it more, just because it happened to come first
+            ja .no
+
+            ; avoid using more than 8KB for page descriptors in the kernel arena
             shl eax, 3
             mov ebx, eax
             add eax, [edx]
-
             cmp eax, 8192
             ja .no
 
@@ -275,17 +292,20 @@
                 ; mark memory reservation
                 mov [edx], eax
                 mov [ecx + 8], ebx
-                jmp .after
+                jmp .after_alloc
 
             ; allocate by carving out the start of the managed region
             .no:
+                ; a single-page region would require the minimum of 1 metadata page,
+                ; and thus be completely useless (100% wasted memory), thus we skip them
+                cmp dword [ecx + 4], 1
+                je .skip_region
+
                 DPUSH edx
 
                 ; amount of metadata pages = (page_count + 512) / 513
                 xor edx, edx
                 mov eax, [ecx + 4]
-                cmp eax, 1
-                je .skip_region ; 1 - 1 would give an illegal region
 
                 add eax, 512
                 mov ebx, 513
@@ -302,10 +322,41 @@
 
                 DPOPR edx
 
-            .after:
+            .after_alloc:
 
-            ; todo: now that we have the page descriptor memory, go through them
-            ; and set up the buddy free lists as well as each page descriptor
+            ; set up inner loop variables,
+            ; inner loop is where we initialize each individual buddy
+            ; and insert them into the free lists
+            mov eax, [ecx + 8]
+            mov ebx, [ecx + 4]
+            mov [edx + 4], eax ; metadata cursor
+            mov [edx + 8], ebx ; remaining pages
+
+            .inner_loop:
+                cmp dword [edx + 8], 0
+                je .end_inner
+
+                ; get order of our new buddy into ecx
+                bsr ecx, dword [edx + 8]
+                mov eax, 1
+                shl eax, ecx
+
+                ; placeholder: should set up buddy at current metadata cursor, and insert into free list
+                pushad
+                DPUSH eax
+                FCALL PUTI
+                DPUSH 10
+                FCALL PUTC
+                popad
+
+                ; move cursors, remaining_pages gets the page count of the current buddy deducted,
+                ; and metadata cursor gets 8x the page count added
+                sub dword [edx + 8], eax
+                shl eax, 3
+                add dword [edx + 4], eax
+
+                jmp .inner_loop
+            .end_inner:
 
             .skip_region:
             DPOPR ecx
