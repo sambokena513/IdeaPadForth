@@ -372,3 +372,36 @@ Plans (this section concerns things not yet implemented):
             driver, and thus only have its start() and end() functions
             permanently in memory, with the rest being loaded or unloaded
             dynamically.
+
+    Planned Interrupt Handling:
+
+        To serve as a little bit of an abstraction layer for drivers to not
+        have to worry about the complexities of different kinds of interrupt
+        controllers, and instead just worry about their device, we have the
+        abstraction of an "IRQ" and "IRQ handlers" which are related to but
+        not equivalent to interrupt handlers.
+
+        An IRQ is an integer from 0 to 255, and each IRQ has an associated
+        linked list of IRQ handlers.
+
+        IRQs may be shared across multiple devices, hence the list of
+        handlers, and even an IRQ invocation is not necessarily exclusive;
+        take for instance PCI devices, you could get a single "IRQ", and have
+        2 or even 3 devices that require servicing at the same time.
+
+        An IRQ handler entry has this format:
+
+            struct {
+                xt handler_func;
+                uint32 next;
+            }
+
+        handler_func() here should return a boolean of whether its device
+        caused the IRQ (and was thus serviced) or it was not caused by this
+        device, in other words, if the driver "claimed" the IRQ.
+
+        All in all, this architecture serves to provide a minimal
+        interrupt-handling HAL to let drivers not need to worry about whether
+        we're using the 8259 PIC, I/O APIC, MSI, or MSI-X to handle
+        interrupts, you simply register your handler on an IRQ, and get called
+        when your device *may* need servicing.
