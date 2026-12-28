@@ -184,11 +184,17 @@
 
 ; this should be paired with the regular EPILOGUE macro, not the EPILOGUE_NOEDX variant
 %macro PROLOGUE_LOCALS 1
-    sub esp, 4*%1
     push edx
-    lea edx, [esp + 4]
+    sub esp, 4*%1
+    mov edx, esp
     push esp
     add dword [esp], 4 + 4*%1
+
+    ;sub esp, 4*%1
+    ;push edx
+    ;lea edx, [esp + 4]
+    ;push esp
+    ;add dword [esp], 4 + 4*%1
 %endmacro
 
 ; push a value to the data stack
