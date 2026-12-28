@@ -344,6 +344,23 @@
             DPOPR edx
             mov [edx + 12], eax
 
+            ; first do a quick pass over all the page descriptors (not just buddy heads)
+            ; to make sure their flags are clear, link PFNs are clear, and region index is correct
+            mov eax, [ecx + 8]
+            mov ebx, [ecx + 4]
+            shl ebx, 3
+            add ebx, eax
+            DPUSH dword [edx + 12]
+            .desc_init:
+                cmp eax, ebx
+                je .desc_initialized
+                mov dword [eax], 0
+                mov dword [eax + 4], esi
+                add eax, 8
+                jmp .desc_init
+            .desc_initialized:
+            DPOP
+
             .inner_loop:
                 cmp dword [edx + 8], 0
                 je .end_inner
@@ -361,8 +378,6 @@
                 ; OEXL to 0, and OEX to 0 (we'll set these next)
                 mov ebx, [edx + 4]
                 mov dword [ebx], 1
-                mov eax, [edx + 12]
-                mov [ebx + 4], eax
 
                 cmp ecx, 15
                 jbe .normal_order
@@ -488,7 +503,7 @@
     ; ( addr -- )
     ; insert a buddy at <addr> into the freelist for its order
     IMPL_PRIM BUDDY_INSERTFREE, 1, 1, 0, 0
-        PROLOGUE_LOCALS 4
+        PROLOGUE
         mov eax, [0x7c20]
         DPOPR ebx
 
@@ -507,12 +522,55 @@
         shr eax, 3
         add eax, [ecx]
 
-        ; placeholder: should insert pfn into freelist of <order>
-        DPUSH eax
-        sub esi, [ecx]
-        FCALL PUTH
-        DPUSH 10
-        FCALL PUTC
+        ; ecx = address of freelist at <order>
+        mov dh, [ebx + 1]
+        and dh, 0xf
+        mov dl, [ebx]
+        and dl, (1 << 4)
+        or dl, dh
+        movzx edx, dl
+        mov ecx, [0x7c20]
+        lea ecx, [ecx + (buddy_freelists - GVCT_START) + edx*4]
+
+        ; insert into freelist
+        cmp dword [ecx], NULL
+        je .empty
+        .nonempty:
+            ; set next for buddy at <addr> to the pfn of the buddy previously
+            ; the head of the freelist, and clear TAIL flag of our buddy
+            mov edx, [ecx]
+            shl edx, 12
+            or [ebx + 4], edx
+            shr edx, 12
+            and byte [ebx], ~(1 << 3)
+
+            ; set prev for previous buddy to the pfn of buddy at <addr>,
+            ; and clear HEAD flag of it
+            DPUSH eax
+            DPUSH ebx
+            DPUSH ecx
+            DPUSH edx
+            FCALL BUDDY_PFNTOR
+            lea esi, [esi + esi*2]
+            shl esi, 2
+            mov eax, [0x7c20]
+            mov eax, [eax + (buddy_region_arr - GVCT_START)]
+            sub edx, [eax + esi]
+            shl edx, 3
+            add edx, [eax + esi + 8]
+            DPOP
+            DPOPR ecx
+            DPOPR ebx
+            DPOPR eax
+
+            and byte [edx], ~(1 << 2)
+            shl eax, 12
+            or [edx], eax
+            shr eax, 12
+        .empty:
+            ; finally, make the freelist head point
+            ; to our buddy
+            mov [ecx], eax
 
         EPILOGUE
         ret
@@ -651,8 +709,28 @@
     IMPL_PRIM BUDDY_PPAGE, 1, 1, 0, 0
         PROLOGUE
 
-        DPOP
-        ; todo
+        DDUP
+        FCALL BUDDY_PFNTOR
+        DPOPR ecx
+        DPOPR ebx
+        lea ecx, [ecx + ecx*2]
+        shl ecx, 2
+
+        mov eax, [0x7c20]
+        mov eax, [eax + (buddy_region_arr - GVCT_START)]
+
+        mov edx, [eax + ecx + 8]
+        sub ebx, [eax + ecx]
+        lea ebx, [edx + ebx*8]
+
+        DPUSH dword [ebx + 4]
+        DPUSH dword [ebx]
+        FCALL PUTH
+        DPUSH 32
+        FCALL PUTC
+        FCALL PUTH
+        DPUSH 10
+        FCALL PUTC
 
         EPILOGUE
         ret
