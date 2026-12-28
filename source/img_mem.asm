@@ -489,15 +489,15 @@
     ; insert a buddy at <addr> into the freelist for its order
     IMPL_PRIM BUDDY_INSERTFREE, 1, 1, 0, 0
         PROLOGUE_LOCALS 4
-
         mov eax, [0x7c20]
         DPOPR ebx
 
         ; ecx = address of region that buddy at <addr> is in
         ; ebx = <addr>
         movzx ecx, byte [ebx + 4]
+
         lea ecx, [ecx + ecx*2]
-        shl ecx, 1
+        shl ecx, 2
         mov eax, [eax + (buddy_region_arr - GVCT_START)]
         lea ecx, [eax + ecx]
 
@@ -509,6 +509,7 @@
 
         ; placeholder: should insert pfn into freelist of <order>
         DPUSH eax
+        sub esi, [ecx]
         FCALL PUTH
         DPUSH 10
         FCALL PUTC
