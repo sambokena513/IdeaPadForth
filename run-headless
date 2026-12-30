@@ -5,7 +5,7 @@ qemu-system-i386 \
     -machine pc-i440fx-10.2 \
     -cpu 486 \
     -smp 1 \
-    -m 1 \
+    -m 2 \
     -drive file=artefacts/disk.bin,format=raw,if=ide \
     -boot order=c \
     -display curses

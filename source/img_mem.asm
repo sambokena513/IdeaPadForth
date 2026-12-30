@@ -500,6 +500,25 @@
         ret
     END_IMPL
 
+    ; ( pfn region_idx -- addr )
+    ; given a pfn and region, return the address of the page descriptor for that pfn
+    IMPL_PRIM BUDDY_GETM, 1, 2, 1, 0, 1, 2
+        PROLOGUE_NOEDX
+
+        DPOPR eax
+        mov ebx, [0x7c20]
+        mov ebx, [ebx + (buddy_region_arr - GVCT_START)]
+        lea eax, [eax + eax*2]
+        shl eax, 2
+        add eax, ebx
+        sub esi, [eax]
+        mov eax, [eax + 8]
+        lea esi, [eax + esi*8]
+
+        EPILOGUE_NOEDX
+        ret
+    END_IMPL
+
     ; ( addr -- )
     ; insert a buddy at <addr> into the freelist for its order
     IMPL_PRIM BUDDY_INSERTFREE, 1, 1, 0, 0
@@ -576,6 +595,68 @@
         ret
     END_IMPL
 
+    ; ( addr -- addr )
+    ; given a free buddy's metadata address,
+    ; split it, inserting the high half into the appropriate freelist,
+    ; and returning the same address
+
+    ; preconditions: <addr> is the address of the page descriptor representing a valid buddy head,
+    ;   the order of <addr> is 1 or higher, the ALLOC flag of <addr> is clear, the PFN of <addr> is
+    ;   in the freelist for its order
+    IMPL_PRIM BUDDY_SPLIT, 1, 1, 0, 1, 0
+        PROLOGUE
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( order -- addr | -1 )
+    ; given an order, attempt to pop from the corresponding freelist,
+    ; returning the metadata address of the buddy that was previosly the head of the freelist,
+    ; and making the <next> link of the previous head now the new head, if the freelist was empty, return -1
+    IMPL_PRIM BUDDY_POP, 1, 1, 0, 1, 1
+        PROLOGUE
+
+        mov eax, [0x7c20]
+        mov esi, [eax + (buddy_freelists - GVCT_START) + esi*4]
+        cmp esi, -1
+        je .end
+        DDUP
+        FCALL BUDDY_PFNTOR
+        FCALL BUDDY_GETM
+
+        ; ebx = prev, ecx = next
+        mov ebx, [esi]
+        shr ebx, 12
+        and ebx, (1 << 20) - 1
+        mov ecx, [esi + 4]
+        shr ecx, 12
+        and ecx, (1 << 20) - 1
+
+        DPUSH ecx
+        DPUSH ebx
+        FCALL PUTH
+        DPUSH 32
+        FCALL PUTC
+        FCALL PUTH
+        DPUSH 10
+        FCALL PUTC
+
+        .end:
+        EPILOGUE
+        ret
+    END_IMPL
+
+    ; ( addr -- addr-low | -1 )
+    ; given a free buddy's metadata address, attempt to merge it with its XOR-buddy,
+    ; returning the metadata address of the lower of the two buddies, or if it was not mergeable
+    ; (due to there not being a valid XOR-buddy, or it existing but not being free), return -1,
+    ; note that this function does not change free lists
+    IMPL_PRIM BUDDY_MERGE, 1, 1, 0, 1, 1
+        PROLOGUE
+        EPILOGUE
+        ret
+    END_IMPL
+
     ; ( order -- addr | -1 )
     ; allocate memory from the buddy allocator,
     ; returns *physical* address
@@ -583,14 +664,25 @@
         PROLOGUE
         ; todo
 
-        ; first, index free list set with order and attempt to pop from it,
-        ; if this does not work try splitting from the next one,
-        ; if that does not work climb higher, etc.
+        mov eax, [0x7c20]
 
-        ; once found, if exact match return it and change page descriptor's ALLOC
-        ; flag to 1, or else perform splitting until you reach the original order again
+        ; todo: add loop here for splitting buddies to handle non-exact matches
+
+        mov ecx, [eax + (buddy_freelists - GVCT_START) + esi*4]
+        cmp ecx, -1
+        je .fail
+
+        ; todo: remove from free list,
+        ; also set ALLOC flag
+
+        mov esi, 0x00100000
         EPILOGUE
         ret
+
+        .fail:
+            mov esi, -1
+            EPILOGUE
+            ret
     END_IMPL
 
     ; ( addr -- )
@@ -707,24 +799,15 @@
     ; ( pfn -- )
     ; print out the page descriptor for a specified page frame number
     IMPL_PRIM BUDDY_PPAGE, 1, 1, 0, 0
-        PROLOGUE
+        PROLOGUE_NOEDX
 
         DDUP
         FCALL BUDDY_PFNTOR
-        DPOPR ecx
-        DPOPR ebx
-        lea ecx, [ecx + ecx*2]
-        shl ecx, 2
-
-        mov eax, [0x7c20]
-        mov eax, [eax + (buddy_region_arr - GVCT_START)]
-
-        mov edx, [eax + ecx + 8]
-        sub ebx, [eax + ecx]
-        lea ebx, [edx + ebx*8]
-
-        DPUSH dword [ebx + 4]
-        DPUSH dword [ebx]
+        FCALL BUDDY_GETM
+        DDUP
+        mov esi, [esi + 4]
+        DSWAP
+        mov esi, [esi]
         FCALL PUTH
         DPUSH 32
         FCALL PUTC
@@ -732,7 +815,7 @@
         DPUSH 10
         FCALL PUTC
 
-        EPILOGUE
+        EPILOGUE_NOEDX
         ret
     END_IMPL
 
@@ -748,7 +831,11 @@
     WORD_DESC __BUDDY_INIT_PAGES, 0
 
     WORD_DESC BUDDY_PFNTOR, 0
+    WORD_DESC BUDDY_GETM, 0
     WORD_DESC BUDDY_INSERTFREE, 0
+    WORD_DESC BUDDY_SPLIT, 0
+    WORD_DESC BUDDY_POP, 0
+    WORD_DESC BUDDY_MERGE, 0
 
     WORD_DESC BUDDY_ALLOC, 0
     WORD_DESC BUDDY_FREE, 0
@@ -765,7 +852,11 @@
     DICT_ENTRY __BUDDY_INIT_REGIONS, "__BUDDY_INIT_REGIONS"
     DICT_ENTRY __BUDDY_INIT_PAGES, "__BUDDY_INIT_PAGES"
     DICT_ENTRY BUDDY_PFNTOR, "BUDDY_PFNTOR"
+    DICT_ENTRY BUDDY_GETM, "BUDDY_GETM"
     DICT_ENTRY BUDDY_INSERTFREE, "BUDDY_INSERTFREE"
+    DICT_ENTRY BUDDY_SPLIT, "BUDDY_SPLIT"
+    DICT_ENTRY BUDDY_POP, "BUDDY_POP"
+    DICT_ENTRY BUDDY_MERGE, "BUDDY_MERGE"
     DICT_ENTRY BUDDY_ALLOC, "BUDDY_ALLOC"
     DICT_ENTRY BUDDY_FREE, "BUDDY_FREE"
     DICT_ENTRY BUDDY_RDUMP, "BUDDY_RDUMP"

@@ -63,6 +63,22 @@
         ret
     END_IMPL
 
+    ; ( v0 -- )
+    IMPL_PRIM POP, 1, 1, 0, 0
+        PROLOGUE_NOEDX
+        DPOP
+        EPILOGUE_NOEDX
+        ret
+    END_IMPL
+
+    ; ( v1 v0 -- v0 )
+    IMPL_PRIM NIP, 1, 1, 0, 0
+        PROLOGUE_NOEDX
+        sub ebp, 4
+        EPILOGUE_NOEDX
+        ret
+    END_IMPL
+
     ; ( v1 v0 -- v0+v1 )
     IMPL_PRIM DADD, 1, 2, 1, 0, 1, 2
         PROLOGUE_NOEDX
@@ -262,6 +278,8 @@
     WORD_DESC ROT, STATIC | PURE
     WORD_DESC MINUS_ROT, STATIC | PURE
     WORD_DESC OVER, STATIC | PURE
+    WORD_DESC POP, STATIC | PURE
+    WORD_DESC NIP, STATIC | PURE
 
     WORD_DESC DADD, STATIC | PURE
     WORD_DESC DSUB, STATIC | PURE
@@ -291,6 +309,8 @@
     DICT_ENTRY ROT, "ROT"
     DICT_ENTRY MINUS_ROT, "-ROT"
     DICT_ENTRY OVER, "OVER"
+    DICT_ENTRY POP, "POP"
+    DICT_ENTRY NIP, "NIP"
 
     DICT_ENTRY DADD, "+"
     DICT_ENTRY DSUB, "-"

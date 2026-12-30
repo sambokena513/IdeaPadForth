@@ -423,7 +423,7 @@ On-Disk Image Format - Revision 1:
             char[8] magic = "FIF IMG ";
             uint32 revision;
             uint32 crc32sum; // more specifically CRC-32/ISO-HDLC
-        }
+        } IHeaderDesc;
 
     Persistent Data Structure format:
 
@@ -442,7 +442,7 @@ On-Disk Image Format - Revision 1:
             uint32 image_entry; // the word descriptor the bootloader should call
             uint32 pdata_entry_count; // number of PData structs in this header
             PData[] data;
-        } IHeaderDesc;
+        } IHeader;
 
     Pointers between the dictionary, word descriptor table, and word
     implementation table are initially section-start-relative in bytes.
