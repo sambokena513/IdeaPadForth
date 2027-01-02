@@ -532,6 +532,19 @@ START_SECTION IMPL_TABLE
             jmp .hang
     END_IMPL
 
+    %ifdef NEWYEAR
+        IMPL_PRIM NEWYEAR, 1, 0, 0
+            PROLOGUE_NOEDX
+            mov eax, [0x7c20]
+            mov ebx, [eax + (newyearmsg - GVCT_START)]
+            lea eax, [eax + (newyearmsg - GVCT_START) + 4]
+            DPUSH eax
+            DPUSH ebx
+            FCALL OOPS
+            EPILOGUE_NOEDX
+        END_IMPL
+    %endif
+
     ;##source/img_pci.asm@@impl
     ;##source/img_mem.asm@@impl
     ;##source/img_arth.asm@@impl
@@ -583,6 +596,9 @@ START_SECTION WD_TABLE
     ;##source/img_pci.asm@@wd
 
     ; misc
+    %ifdef NEWYEAR
+        WORD_DESC NEWYEAR, 0
+    %endif
     WORD_DESC REBOOT, 0
     WORD_DESC TIMER_INT, 0
     WORD_DESC TIMER_HOOK, 0
@@ -599,6 +615,9 @@ START_SECTION DICT
     DICT_ENTRY _STI, "STI"
     DICT_ENTRY TIMER_INT, "TIMER_INT"
     DICT_ENTRY REBOOT, "REBOOT"
+    %ifdef NEWYEAR
+        DICT_ENTRY NEWYEAR, "NEWYEAR"
+    %endif
     ;##source/img_pci.asm@@dict
     ;##source/img_mem.asm@@dict
     ;##source/img_arth.asm@@dict
@@ -695,6 +714,10 @@ START_SECTION GVCT
         dw 0 ; padding so that each entry becomes 8 bytes
     %endrep
     idet_end:
+
+    %ifdef NEWYEAR
+        newyearmsg string `Happy New Year!\n`
+    %endif
 
     ;##source/img_pci.asm@@gvct
     ;##source/img_mem.asm@@gvct

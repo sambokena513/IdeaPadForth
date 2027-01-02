@@ -374,10 +374,10 @@
                 ; initialize buddy head
                 DPUSH eax
 
-                ; set LONELY to 1, ALLOC to 0, HEAD to 0, TAIL to 0 (these two will be set by INSERTFREE),
+                ; set LONELY to 1, ALLOC to 0, HEAD to 1, TAIL to 1 (these two will be reset by INSERTFREE if necessary),
                 ; OEXL to 0, and OEX to 0 (we'll set these next)
                 mov ebx, [edx + 4]
-                mov dword [ebx], 1
+                mov dword [ebx], 1 | 1 << 2 | 1 << 3
 
                 cmp ecx, 15
                 jbe .normal_order
@@ -615,31 +615,40 @@
     ; and making the <next> link of the previous head now the new head, if the freelist was empty, return -1
     IMPL_PRIM BUDDY_POP, 1, 1, 0, 1, 1
         PROLOGUE
+        mov edx, esi
 
+        ; get addr into TOS, and set freelist head to NULL
         mov eax, [0x7c20]
-        mov esi, [eax + (buddy_freelists - GVCT_START) + esi*4]
+        mov esi, [eax + (buddy_freelists - GVCT_START) + edx*4]
+        mov dword [eax + (buddy_freelists - GVCT_START) + edx*4], -1
         cmp esi, -1
         je .end
         DDUP
         FCALL BUDDY_PFNTOR
         FCALL BUDDY_GETM
 
-        ; ebx = prev, ecx = next
-        mov ebx, [esi]
-        shr ebx, 12
-        and ebx, (1 << 20) - 1
-        mov ecx, [esi + 4]
-        shr ecx, 12
-        and ecx, (1 << 20) - 1
+        ; if TAIL is set, then we need not do anything,
+        ; if it's not set we need to set HEAD for next
+        ; and replace the freelist head
+        test byte [esi], 1 << 3
+        jnz .end
 
-        DPUSH ecx
-        DPUSH ebx
-        FCALL PUTH
-        DPUSH 32
-        FCALL PUTC
-        FCALL PUTH
-        DPUSH 10
-        FCALL PUTC
+            ; get next
+            mov ebx, [esi + 4]
+            shr ebx, 12
+            and ebx, (1 << 20) - 1
+
+            ; set the freelist head to next
+            mov eax, [0x7c20]
+            mov [eax + (buddy_freelists - GVCT_START) + edx*4], ebx
+
+            ; set HEAD flag for next
+            DPUSH ebx
+            DDUP
+            FCALL BUDDY_PFNTOR
+            FCALL BUDDY_GETM
+            DPOPR ebx
+            or byte [ebx], 1 << 2
 
         .end:
         EPILOGUE
